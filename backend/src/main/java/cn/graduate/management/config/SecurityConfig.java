@@ -16,6 +16,7 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -75,6 +76,17 @@ public class SecurityConfig {
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            if (accessDeniedException instanceof CsrfException) {
+                                objectMapper.writeValue(
+                                        response.getOutputStream(),
+                                        new ApiResponse<Void>(
+                                                "CSRF_VALIDATION_FAILED",
+                                                "请求校验失败，请刷新页面后重试",
+                                                null
+                                        )
+                                );
+                                return;
+                            }
                             objectMapper.writeValue(
                                     response.getOutputStream(),
                                     new ApiResponse<Void>("FORBIDDEN", "当前角色无权执行该操作", null)

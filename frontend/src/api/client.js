@@ -50,8 +50,17 @@ async function fetchJson(path, options = {}) {
 }
 
 async function getCsrfToken() {
-  const response = await fetchJson('/api/auth/csrf')
-  return response.data
+  await fetchJson('/api/auth/csrf')
+  const cookie = document.cookie
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('XSRF-TOKEN='))
+
+  if (!cookie) {
+    throw new ApiError('安全校验令牌未生成，请刷新页面后重试。')
+  }
+
+  return decodeURIComponent(cookie.slice('XSRF-TOKEN='.length))
 }
 
 async function request(path, { method = 'GET', body } = {}) {

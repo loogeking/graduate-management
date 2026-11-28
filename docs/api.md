@@ -2,7 +2,7 @@
 
 开发环境由 Vite 将 `/api` 代理至 Spring Boot。请求和响应使用 UTF-8 JSON，成功响应使用 `{ "code": "OK", "message": "...", "data": ... }`。错误响应保持同一结构，并通过 HTTP 状态码区分失败类型。
 
-浏览器使用服务器会话 Cookie 维持登录状态。首次发送 `POST`、`PATCH` 等写请求前，客户端先请求 `GET /api/auth/csrf`，然后把返回的 token 放入 `X-XSRF-TOKEN` 请求头。成功登录后重新获取 token。Cookie 随同源请求自动发送。
+浏览器使用服务器会话 Cookie 维持登录状态。首次发送 `POST`、`PATCH` 等写请求前，客户端先请求 `GET /api/auth/csrf`，再读取 `XSRF-TOKEN` Cookie 的值并放入 `X-XSRF-TOKEN` 请求头。成功登录后重新获取 token。Cookie 随同源请求自动发送。
 
 ## 认证
 
@@ -40,7 +40,7 @@
 
 ### CSRF token
 
-`GET /api/auth/csrf` 无需登录，返回 token 字符串。浏览器客户端先访问此接口，再把 token 连同 Cookie 发给所有写接口。
+`GET /api/auth/csrf` 无需登录，用于生成 `XSRF-TOKEN` Cookie。浏览器客户端读取该 Cookie 的值，并连同 Cookie 一起发给所有写接口。
 
 ### 退出
 
@@ -145,6 +145,7 @@
 | 400 | `VALIDATION_FAILED` | 字段校验失败、请求 JSON 格式错误或请求角色不允许 |
 | 401 | `AUTHENTICATION_REQUIRED` | 未登录、凭据错误或会话失效 |
 | 403 | `FORBIDDEN` | 当前角色无权执行操作 |
+| 403 | `CSRF_VALIDATION_FAILED` | 缺少有效的 CSRF token，请刷新后重试 |
 | 404 | `RESOURCE_NOT_FOUND` | 指定学院或专业不存在 |
 | 409 | `STATE_CONFLICT` | 唯一编号、名称等与现有数据冲突 |
 | 500 | `INTERNAL_ERROR` | 未预期的服务端错误 |
