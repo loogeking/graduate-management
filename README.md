@@ -1,102 +1,77 @@
 # 毕业生信息管理系统
 
-这是毕业生信息管理系统的第一版可启动工程框架，技术方向为 Spring Boot、Vue 3 和 MySQL。
+项目使用 Spring Boot、Vue 3、Vite 和 MySQL。当前 A 阶段交付覆盖认证、账号与权限基础、管理员账号、学院专业资料和公共前端布局。学生档案、名册导入、去向管理和校友统计由后续模块接入。
 
-当前版本只完成框架启动验证，包含：
+## 项目结构
 
-- Spring Boot 后端健康接口 GET /api/health
-- Vue 3 + Vite 前端状态页
-- Vite 将 /api 请求代理到 127.0.0.1:8080
-- 后端、前端、数据库、文档和测试数据目录
-
-登录、角色权限、管理员账号、学院专业和学生业务属于后续阶段。当前版本的后端健康接口不依赖 MySQL 凭据，可以先验证工程启动和前后端连接。
-
-## 目录
-
-~~~text
+```text
 graduate-management/
-├─ backend/       Spring Boot 后端
-├─ frontend/      Vue 3 + Vite 前端
-├─ database/      数据库脚本目录
-├─ docs/          需求、接口和协作文档
-├─ test-data/     虚构测试数据目录
-├─ README.md
-└─ .gitignore
-~~~
+├─ backend/       Spring Boot API 和 Flyway 迁移
+├─ frontend/      Vue 3 单页应用
+├─ database/      数据表说明
+├─ docs/          API 和协作文档
+└─ test-data/     虚构测试数据
+```
 
-## 本机环境
+## 本机配置
 
-本机已检测到以下版本：
+后端使用 Java 21、Maven、MySQL，前端使用 Node.js 20.19+ 或 22.12+ 和 npm。先创建本机数据库及仅供本机使用的 `backend/src/main/resources/application-local.yml`，填写 Spring Boot 数据源连接设置。该文件已加入 `.gitignore`，不要提交密码或其他本机密钥。
 
-| 工具 | 版本 |
-| --- | --- |
-| Windows | Windows 11 |
-| PowerShell | 7.6.9 |
-| Git | 2.53.0.windows.2 |
-| JDK | 21.0.10|
-| Maven | 3.10.0 |
-| Node.js | 24.13.0|
-| npm | 11.14.1 |
-| MySQL | 8.4.13 |
+初始超级管理员通过环境变量 `APP_BOOTSTRAP_SUPER_ADMIN_LOGIN_NO` 和 `APP_BOOTSTRAP_SUPER_ADMIN_PASSWORD` 配置。两者都留空时不会创建账号，只设置其一会阻止应用启动。首次启动创建成功后，后续启动不会再创建第二个超级管理员。请通过 IDE 的运行配置或本机环境变量管理凭据，不要将真实密码写进仓库文件。
 
-## 启动后端
+MySQL 表由 Flyway 自动创建，迁移文件位于 `backend/src/main/resources/db/migration`。不要修改已在共享数据库执行过的迁移文件，应以新增迁移方式更新结构。
 
-打开 PowerShell，进入后端目录：
+## 启动服务
 
-~~~powershell
+在 PowerShell 中启动后端：
+
+```powershell
 Set-Location 'graduate-management\backend'
+$env:SPRING_PROFILES_ACTIVE = 'local'
 mvn.cmd spring-boot:run
-~~~
+```
 
-看到 Spring Boot 启动完成后，在浏览器打开 http://127.0.0.1:8080/api/health。预期返回 JSON：
+再开一个 PowerShell 启动前端：
 
-~~~json
-{
-  "code": "OK",
-  "message": "服务运行中",
-  "data": {
-    "service": "graduate-management-backend",
-    "status": "UP",
-    "timestamp": "当前时间"
-  }
-}
-~~~
-
-## 启动前端
-
-保留后端终端运行，打开第二个 PowerShell：
-
-~~~powershell
+```powershell
 Set-Location 'graduate-management\frontend'
-npm.cmd install
+npm.cmd ci
 npm.cmd run dev
-~~~
+```
 
-打开终端显示的前端地址，通常为 http://127.0.0.1:5173。页面会自动检查后端健康接口，并显示前后端连接状态。
+打开 Vite 输出的本地地址，默认是 `http://127.0.0.1:5173`。开发服务器将 `/api` 请求代理到 `http://127.0.0.1:8080`。后端健康检查地址为 `http://127.0.0.1:8080/api/health`。
 
-npm.cmd install 只需在依赖首次准备或 package.json 发生变化后执行。依赖锁定后，其他成员可以使用 npm.cmd ci。
+首次克隆后如果尚无 `frontend/package-lock.json`，运行一次 `npm.cmd install` 生成锁文件，再提交锁文件供其他成员使用 `npm.cmd ci`。停止服务时在各自终端按 Ctrl+C。
 
-## 停止服务
+## A 阶段接口
 
-在后端或前端终端按 Ctrl+C。本版本没有修改 MySQL 数据库，也不要求先创建项目数据库。
+- `POST /api/auth/login` 登录，成功后使用服务器会话 Cookie。
+- `GET /api/auth/me` 查询当前会话用户。
+- `POST /api/auth/logout` 退出并使会话失效。
+- `GET /api/auth/csrf` 获取写请求所需的 CSRF token。
+- `POST /api/admin/users` 创建绑定学院的普通管理员。
+- `/api/colleges` 查询、创建和更新学院。
+- `/api/majors` 查询、创建和更新专业。
 
-## 测试和构建
+完整请求字段、响应示例和角色权限见 [接口文档](docs/api.md)。
 
-在 backend 目录执行：
+## 与 B 模块的账号服务交接
 
-~~~powershell
+B 的 Spring 服务注入 `AccountService`，并在创建学生档案的外层事务中调用 `createStudentAccount(loginNo, rawPassword)`。该方法创建启用的 `STUDENT` 账号、使用 BCrypt 保存密码摘要，并通过 Spring 默认的 `REQUIRED` 传播加入调用方事务。B 应将账号创建和档案写入放在同一个 `@Transactional` 服务方法中，任一步失败都会回滚同一数据库事务。
+
+## 验证
+
+在 `backend` 目录运行：
+
+```powershell
 mvn.cmd test
 mvn.cmd package
-~~~
+```
 
-在 frontend 目录执行：
+在 `frontend` 目录运行：
 
-~~~powershell
+```powershell
 npm.cmd run build
-~~~
+```
 
-第一次运行 Maven 或 npm 可能需要下载依赖。下载完成后再次执行命令，检查退出码和输出结果。
-
-## 下一步
-
-下一阶段从账号、角色和权限开始，再接入学院专业、学生档案和名册导入。每项功能从独立分支开发，通过 Pull Request 合并到 main。
+认证、账号和学院专业的接口测试使用 `local` 配置连接本机 MySQL。测试会创建并清理带 `handoff-test-` 或 `handoff-catalog-` 前缀的专用测试账号和学院。

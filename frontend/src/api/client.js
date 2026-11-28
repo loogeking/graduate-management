@@ -1,42 +1,127 @@
-export async function getHealth() {
+const requestTimeoutMs = 10000
+
+export class ApiError extends Error {
+  constructor(message, { status, code, data } = {}) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.data = data
+  }
+}
+
+async function fetchJson(path, options = {}) {
   const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), 6000)
+  const timeout = window.setTimeout(() => controller.abort(), requestTimeoutMs)
 
   try {
-    const response = await fetch('/api/health', {
-      headers: {
-        Accept: 'application/json',
-      },
+    const response = await fetch(path, {
+      credentials: 'same-origin',
       cache: 'no-store',
+      ...options,
       signal: controller.signal,
     })
+    const payload = await response.json().catch(() => null)
 
     if (!response.ok) {
-      throw new Error('后端接口暂时无法访问，请确认后端已在 8080 端口启动。')
+      throw new ApiError(payload?.message || '请求失败，请稍后重试。', {
+        status: response.status,
+        code: payload?.code,
+        data: payload?.data,
+      })
     }
 
-    const result = await response.json()
-
-    if (result.code !== 'OK' || result.data?.status !== 'UP') {
-      throw new Error('后端健康检查未通过，请查看后端终端日志。')
+    if (!payload || typeof payload.code !== 'string') {
+      throw new ApiError('服务端返回的数据格式错误。', { status: response.status })
     }
 
-    return result.data
+    return payload
   } catch (error) {
     if (error.name === 'AbortError') {
-      throw new Error('连接后端超时，请确认后端已启动后重试。')
+      throw new ApiError('连接超时，请检查后端服务后重试。')
     }
-
-    if (error instanceof SyntaxError) {
-      throw new Error('健康接口返回数据格式错误，请查看后端终端日志。')
-    }
-
     if (error instanceof TypeError) {
-      throw new Error('连接后端失败，请确认前后端服务均已启动。')
+      throw new ApiError('连接后端失败，请确认前后端服务均已启动。')
     }
-
     throw error
   } finally {
     window.clearTimeout(timeout)
   }
+}
+
+async function getCsrfToken() {
+  const response = await fetchJson('/api/auth/csrf')
+  return response.data
+}
+
+async function request(path, { method = 'GET', body } = {}) {
+  const headers = { Accept: 'application/json' }
+  const options = { method, headers }
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    options.body = JSON.stringify(body)
+  }
+
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
+    headers['X-XSRF-TOKEN'] = await getCsrfToken()
+  }
+
+  const response = await fetchJson(path, options)
+  if (response.code !== 'OK') {
+    throw new ApiError(response.message || '请求未完成。', {
+      code: response.code,
+      data: response.data,
+    })
+  }
+  return response.data
+}
+
+export async function getHealth() {
+  return request('/api/health')
+}
+
+export async function login(credentials) {
+  return request('/api/auth/login', { method: 'POST', body: credentials })
+}
+
+export async function logout() {
+  return request('/api/auth/logout', { method: 'POST' })
+}
+
+export async function getCurrentUser() {
+  return request('/api/auth/me')
+}
+
+export async function createAdminUser(payload) {
+  return request('/api/admin/users', { method: 'POST', body: payload })
+}
+
+export async function getColleges({ includeDisabled = false } = {}) {
+  const query = includeDisabled ? '?includeDisabled=true' : ''
+  return request(`/api/colleges${query}`)
+}
+
+export async function createCollege(payload) {
+  return request('/api/colleges', { method: 'POST', body: payload })
+}
+
+export async function updateCollege(id, payload) {
+  return request(`/api/colleges/${id}`, { method: 'PATCH', body: payload })
+}
+
+export async function getMajors({ collegeId, includeDisabled = false } = {}) {
+  const query = new URLSearchParams()
+  if (collegeId) query.set('collegeId', collegeId)
+  if (includeDisabled) query.set('includeDisabled', 'true')
+  const suffix = query.size ? `?${query.toString()}` : ''
+  return request(`/api/majors${suffix}`)
+}
+
+export async function createMajor(payload) {
+  return request('/api/majors', { method: 'POST', body: payload })
+}
+
+export async function updateMajor(id, payload) {
+  return request(`/api/majors/${id}`, { method: 'PATCH', body: payload })
 }
