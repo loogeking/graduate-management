@@ -28,23 +28,23 @@ graduate-management/
 
 本机已检测到以下版本：
 
-| 工具 | 版本或位置 |
+| 工具 | 版本 |
 | --- | --- |
 | Windows | Windows 11 |
 | PowerShell | 7.6.9 |
 | Git | 2.53.0.windows.2 |
-| JDK | 21.0.10，D:\develop\Java\jdk-21.0.10 |
-| Maven | 3.10.0，D:\develop\maven\apache-maven-3.10.0 |
-| Node.js | 24.13.0，D:\develop\JS\nodejs |
+| JDK | 21.0.10|
+| Maven | 3.10.0 |
+| Node.js | 24.13.0|
 | npm | 11.14.1 |
-| MySQL | 8.4.13，Windows 服务名为 MySQL84 |
+| MySQL | 8.4.13 |
 
 ## 启动后端
 
 打开 PowerShell，进入后端目录：
 
 ~~~powershell
-Set-Location 'C:\Users\hjy\Desktop\pj\graduate-management\backend'
+Set-Location 'graduate-management\backend'
 mvn.cmd spring-boot:run
 ~~~
 
@@ -67,7 +67,7 @@ mvn.cmd spring-boot:run
 保留后端终端运行，打开第二个 PowerShell：
 
 ~~~powershell
-Set-Location 'C:\Users\hjy\Desktop\pj\graduate-management\frontend'
+Set-Location 'graduate-management\frontend'
 npm.cmd install
 npm.cmd run dev
 ~~~
