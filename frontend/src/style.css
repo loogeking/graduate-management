@@ -1,0 +1,273 @@
+:root {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: #242c27;
+  background: #f7f8f5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #9abca7;
+  outline-offset: 4px;
+}
+
+a {
+  color: #2f6548;
+  text-decoration-color: #b7cdbf;
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+
+a:hover {
+  color: #183c29;
+}
+
+.page {
+  min-height: 100vh;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 84px;
+  padding: 20px max(28px, calc((100vw - 1120px) / 2));
+  border-bottom: 1px solid #e3e7df;
+  background: #fff;
+}
+
+.system-name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.environment-label {
+  color: #6c756d;
+  font-size: 13px;
+}
+
+.main-content {
+  width: min(1120px, calc(100% - 56px));
+  margin: 0 auto;
+  padding: 72px 0;
+}
+
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 32px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 32px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.refresh-button {
+  flex-shrink: 0;
+  min-width: 112px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid #294b37;
+  border-radius: 6px;
+  background: #294b37;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.refresh-button:hover {
+  background: #1d3928;
+}
+
+.refresh-button:disabled {
+  background: #6c8072;
+  border-color: #6c8072;
+  cursor: wait;
+}
+
+.service-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.service-card {
+  padding: 30px;
+  border: 1px solid #e3e7df;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.service-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-success {
+  color: #3d7652;
+}
+
+.status-pending {
+  color: #8a732d;
+}
+
+.status-error {
+  color: #a94b46;
+}
+
+.service-description {
+  min-height: 24px;
+  color: #707a71;
+  font-size: 14px;
+}
+
+.service-details {
+  display: grid;
+  gap: 14px;
+  margin: 30px 0 0;
+  padding-top: 22px;
+  border-top: 1px solid #edf0ea;
+  font-size: 13px;
+}
+
+.service-details > div {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 12px;
+}
+
+dt {
+  color: #7d857e;
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.error-message {
+  margin-top: 24px;
+  padding: 14px 18px;
+  border: 1px solid #ecd9d4;
+  border-radius: 6px;
+  background: #fbf0ed;
+  color: #904d44;
+  font-size: 14px;
+}
+
+.checked-time {
+  margin-top: 20px;
+  color: #899087;
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .site-header {
+    min-height: 72px;
+    padding: 18px 22px;
+  }
+
+  .system-name {
+    font-size: 16px;
+  }
+
+  .environment-label {
+    font-size: 11px;
+  }
+
+  .main-content {
+    width: calc(100% - 44px);
+    padding: 42px 0;
+  }
+
+  .page-heading {
+    align-items: flex-start;
+  }
+
+  h1 {
+    font-size: 28px;
+  }
+
+  .service-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .service-card {
+    padding: 24px;
+  }
+
+  .refresh-button {
+    min-width: 96px;
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .site-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .page-heading {
+    flex-direction: column;
+    gap: 20px;
+  }
+}

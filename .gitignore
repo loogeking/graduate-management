@@ -1,0 +1,12 @@
+.idea/
+.vscode/
+*.iml
+*.log
+backend/target/
+frontend/node_modules/
+frontend/dist/
+.env
+.env.local
+.env.*.local
+backend/src/main/resources/application-local.yml
+backend/src/main/resources/application-local.yaml
