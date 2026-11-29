@@ -35,26 +35,20 @@ onMounted(checkConnection)
 </script>
 
 <template>
-  <div class="page">
-    <header class="site-header">
-      <span class="system-name">毕业生信息管理系统</span>
-      <span class="environment-label">本地开发环境</span>
-    </header>
+  <main class="main-content">
+    <section class="page-heading">
+      <h1>运行状态</h1>
+      <button
+        class="refresh-button"
+        type="button"
+        :disabled="loading"
+        @click="checkConnection"
+      >
+        {{ loading ? '正在检查' : '刷新连接' }}
+      </button>
+    </section>
 
-    <main class="main-content">
-      <section class="page-heading">
-        <h1>运行状态</h1>
-        <button
-          class="refresh-button"
-          type="button"
-          :disabled="loading"
-          @click="checkConnection"
-        >
-          {{ loading ? '正在检查' : '刷新连接' }}
-        </button>
-      </section>
-
-      <section class="service-grid" aria-label="服务运行状态">
+    <section class="service-grid" aria-label="服务运行状态">
         <article class="service-card">
           <div class="service-card-header">
             <h2>前端服务</h2>
@@ -110,10 +104,9 @@ onMounted(checkConnection)
             </div>
           </dl>
         </article>
-      </section>
+    </section>
 
-      <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
-      <p v-if="checkedAt" class="checked-time">最近检查 {{ checkedAt }}</p>
-    </main>
-  </div>
+    <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
+    <p v-if="checkedAt" class="checked-time">最近检查 {{ checkedAt }}</p>
+  </main>
 </template>
