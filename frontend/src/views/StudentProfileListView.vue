@@ -27,6 +27,14 @@ const filters = reactive({
 })
 
 const isSuperAdmin = computed(() => currentUser.value?.role === 'SUPER_ADMIN')
+
+// 学院管理员只能维护本学院档案；超级管理员可维护全校
+function canManage(item) {
+  if (isSuperAdmin.value) {
+    return true
+  }
+  return String(item.collegeId) === String(currentUser.value?.collegeId ?? '')
+}
 const filterMajors = computed(() => majors.value.filter(
   (major) => !filters.collegeId || String(major.collegeId) === String(filters.collegeId),
 ))
@@ -198,12 +206,15 @@ onMounted(async () => {
               </span>
             </td>
             <td class="row-actions">
-              <button class="text-button" type="button" :disabled="Boolean(item.deletedAt)" @click="editProfile(item)">
-                编辑
-              </button>
-              <button class="text-button" type="button" :disabled="Boolean(item.deletedAt)" @click="remove(item)">
-                删除
-              </button>
+              <template v-if="canManage(item)">
+                <button class="text-button" type="button" :disabled="Boolean(item.deletedAt)" @click="editProfile(item)">
+                  编辑
+                </button>
+                <button class="text-button" type="button" :disabled="Boolean(item.deletedAt)" @click="remove(item)">
+                  删除
+                </button>
+              </template>
+              <span v-else class="readonly-hint" title="只能维护本学院档案">仅可查看</span>
             </td>
           </tr>
         </tbody>
@@ -291,6 +302,11 @@ onMounted(async () => {
 .row-actions {
   display: flex;
   gap: 6px;
+}
+
+.readonly-hint {
+  color: #9aa39c;
+  font-size: 11px;
 }
 
 .pagination {

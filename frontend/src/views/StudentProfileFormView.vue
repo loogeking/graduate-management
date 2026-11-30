@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, getColleges, getMajors } from '../api/client'
 import { createStudentProfile, getStudentProfile, updateStudentProfile } from '../api/studentProfile'
+import { currentUser } from '../auth/session'
 import {
   ETHNICITIES,
   GENDERS,
@@ -24,6 +25,8 @@ const majors = ref([])
 const loading = ref(true)
 const submitting = ref(false)
 const errorMessage = ref('')
+const accessDenied = ref(false)
+const deniedCollegeName = ref('')
 
 const form = reactive({
   studentNo: '',
@@ -107,6 +110,14 @@ async function load() {
 
     if (isEditing.value) {
       const profile = await getStudentProfile(editingId.value)
+      // 学院管理员只能维护本学院档案，直接拦在表单之前
+      if (currentUser.value?.role !== 'SUPER_ADMIN'
+        && String(profile.collegeId) !== String(currentUser.value?.collegeId ?? '')) {
+        deniedCollegeName.value = profile.collegeName
+        accessDenied.value = true
+        loading.value = false
+        return
+      }
       const place = splitNativePlace(profile.nativePlace)
       nativeProvince.value = place.province
       nativeCity.value = place.city
@@ -240,7 +251,20 @@ onMounted(load)
 
     <p v-if="errorMessage" class="notice notice-error" role="alert">{{ errorMessage }}</p>
 
-    <section class="form-panel">
+    <section v-if="accessDenied" class="form-panel">
+      <div class="section-title">
+        <h2>无权编辑</h2>
+      </div>
+      <p class="notice notice-error">无权维护其他学院的数据</p>
+      <p class="muted-copy denied-hint">
+        该学生属于「{{ deniedCollegeName }}」。学院管理员只能维护本学院的档案，请返回列表后筛选本学院。
+      </p>
+      <div class="form-actions">
+        <button class="button" type="button" @click="cancel">返回列表</button>
+      </div>
+    </section>
+
+    <section v-else class="form-panel">
       <p v-if="loading" class="empty-state">正在加载…</p>
 
       <template v-else>
@@ -376,6 +400,10 @@ onMounted(load)
 .native-selects select {
   flex: 1;
   min-width: 0;
+}
+
+.denied-hint {
+  margin-top: 14px;
 }
 
 @media (max-width: 900px) {
