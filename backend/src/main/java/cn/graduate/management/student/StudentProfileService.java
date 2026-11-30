@@ -232,6 +232,7 @@ public class StudentProfileService {
     ) {
         requireAdminRole(currentUser);
         String studentNo = normalizeStudentNo(request.studentNo());
+        normalizeStudentName(request.studentName());
         String gender = normalizeGender(request.gender());
         String ethnicity = normalizeEthnicity(request.ethnicity());
         String politicalStatus = normalizePoliticalStatus(request.politicalStatus());
@@ -391,7 +392,7 @@ public class StudentProfileService {
 
         if (request.studentName() != null) {
             assignments.add("student_name = ?");
-            parameters.add(request.studentName().strip());
+            parameters.add(normalizeStudentName(request.studentName()));
         }
         if (request.gender() != null) {
             assignments.add("gender = ?");
@@ -537,6 +538,14 @@ public class StudentProfileService {
         String normalized = studentNo.strip();
         if (!StudentFieldRules.isValidStudentNo(normalized)) {
             throw validationError("学号必须是 13 位数字");
+        }
+        return normalized;
+    }
+
+    private String normalizeStudentName(String studentName) {
+        String normalized = studentName == null ? null : studentName.strip();
+        if (!StudentFieldRules.isValidStudentName(normalized)) {
+            throw validationError("姓名只能是 2 至 20 个汉字");
         }
         return normalized;
     }

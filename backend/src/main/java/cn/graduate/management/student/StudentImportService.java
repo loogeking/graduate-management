@@ -246,7 +246,11 @@ public class StudentImportService {
             ));
         }
 
-        requireText(row, "姓名", row.studentName(), errors);
+        if (isBlank(row.studentName())) {
+            errors.add(new ImportError(row.rowNumber(), "姓名", "姓名不能为空"));
+        } else if (!StudentFieldRules.isValidStudentName(row.studentName().strip())) {
+            errors.add(new ImportError(row.rowNumber(), "姓名", "姓名只能是 2 至 20 个汉字"));
+        }
 
         if (isBlank(row.nativePlace())) {
             errors.add(new ImportError(row.rowNumber(), "籍贯", "籍贯不能为空"));
@@ -324,17 +328,6 @@ public class StudentImportService {
                     errors.add(new ImportError(row.rowNumber(), "专业", "专业名称与专业编号不一致"));
                 }
             }
-        }
-    }
-
-    private void requireText(
-            RosterParser.ParsedRow row,
-            String field,
-            String value,
-            List<ImportError> errors
-    ) {
-        if (isBlank(value)) {
-            errors.add(new ImportError(row.rowNumber(), field, field + "不能为空"));
         }
     }
 

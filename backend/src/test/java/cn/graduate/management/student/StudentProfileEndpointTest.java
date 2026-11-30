@@ -14,6 +14,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -321,6 +323,39 @@ class StudentProfileEndpointTest {
         ), "复活后账号必须重新启用");
 
         login(STUDENT_NO, STUDENT_PASSWORD);
+    }
+
+    @Test
+    void studentNameMustBeChineseCharacters() throws Exception {
+        MockHttpSession adminSession = login(ADMIN_A_LOGIN, "Password123!");
+
+        for (String invalidName : List.of("Tom", "张3", "张 三", "张")) {
+            String payload = """
+                    {
+                      "studentNo": "9900000000002",
+                      "studentName": "%s",
+                      "gender": "男",
+                      "ethnicity": "汉族",
+                      "nativePlace": "浙江省杭州市",
+                      "politicalStatus": "共青团员",
+                      "collegeId": %d,
+                      "majorId": %d,
+                      "admissionYear": 2022,
+                      "graduationDate": "2026-06-30",
+                      "initialPassword": "Init1234!"
+                    }
+                    """.formatted(invalidName, collegeAId, majorAId);
+
+            mockMvc.perform(post("/api/admin/student-profiles")
+                            .session(adminSession)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+
+        assertEquals(0, countProfiles("9900000000002"));
     }
 
     private void createProfile(
