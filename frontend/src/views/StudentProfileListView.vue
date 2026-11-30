@@ -102,6 +102,10 @@ function editProfile(item) {
   router.push({ name: 'student-edit', params: { id: item.id } })
 }
 
+function viewProfile(item) {
+  router.push({ name: 'student-view', params: { id: item.id } })
+}
+
 async function remove(item) {
   const confirmed = window.confirm(
     `确定逻辑删除 ${item.studentName}（${item.studentNo}）的档案吗？删除后对应账号会被停用，记录仍保留在库中。`,
@@ -214,7 +218,16 @@ onMounted(async () => {
                   删除
                 </button>
               </template>
-              <span v-else class="readonly-hint" title="只能维护本学院档案">仅可查看</span>
+              <button
+                v-else
+                class="text-button"
+                type="button"
+                :disabled="Boolean(item.deletedAt)"
+                :title="item.deletedAt ? '已删除档案不可查看' : '查看档案详情'"
+                @click="viewProfile(item)"
+              >
+                查看
+              </button>
             </td>
           </tr>
         </tbody>

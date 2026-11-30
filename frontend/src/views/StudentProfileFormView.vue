@@ -19,6 +19,13 @@ const router = useRouter()
 
 const editingId = ref(route.params.id ? Number(route.params.id) : null)
 const isEditing = computed(() => editingId.value !== null)
+const isViewMode = computed(() => route.name === 'student-view')
+const pageTitle = computed(() => {
+  if (isViewMode.value) {
+    return '查看档案'
+  }
+  return isEditing.value ? '编辑档案' : '新增档案'
+})
 
 const colleges = ref([])
 const majors = ref([])
@@ -27,6 +34,7 @@ const submitting = ref(false)
 const errorMessage = ref('')
 const accessDenied = ref(false)
 const deniedCollegeName = ref('')
+const loadFailed = ref(false)
 
 const form = reactive({
   studentNo: '',
@@ -110,8 +118,9 @@ async function load() {
 
     if (isEditing.value) {
       const profile = await getStudentProfile(editingId.value)
-      // 学院管理员只能维护本学院档案，直接拦在表单之前
-      if (currentUser.value?.role !== 'SUPER_ADMIN'
+      // 只读详情页不限制学院；编辑模式才校验归属
+      if (!isViewMode.value
+        && currentUser.value?.role !== 'SUPER_ADMIN'
         && String(profile.collegeId) !== String(currentUser.value?.collegeId ?? '')) {
         deniedCollegeName.value = profile.collegeName
         accessDenied.value = true
@@ -140,6 +149,7 @@ async function load() {
       form.collegeId = String(collegeList[0].id)
     }
   } catch (error) {
+    loadFailed.value = true
     errorMessage.value = error instanceof ApiError ? error.message : '表单数据加载失败。'
   } finally {
     loading.value = false
@@ -244,7 +254,7 @@ onMounted(load)
     <section class="page-heading">
       <div>
         <p class="eyebrow">STUDENT PROFILE</p>
-        <h1>{{ isEditing ? '编辑档案' : '新增档案' }}</h1>
+        <h1>{{ pageTitle }}</h1>
       </div>
       <button class="button button-quiet" type="button" @click="cancel">返回列表</button>
     </section>
@@ -266,9 +276,10 @@ onMounted(load)
 
     <section v-else class="form-panel">
       <p v-if="loading" class="empty-state">正在加载…</p>
+      <p v-else-if="loadFailed" class="empty-state">档案不存在或已删除，请返回列表。</p>
 
       <template v-else>
-        <div class="profile-form">
+        <fieldset class="profile-form" :disabled="isViewMode">
           <label class="field">
             <span>学号</span>
             <input
@@ -364,13 +375,21 @@ onMounted(load)
             <input v-model="form.initialPassword" maxlength="20" placeholder="8-20 位，含大小写/数字/符号至少三类">
             <small>学生首次登录使用该密码，以摘要形式保存</small>
           </label>
-        </div>
+        </fieldset>
 
         <div class="form-actions">
-          <button class="button button-primary" type="button" :disabled="submitting" @click="submit">
+          <button
+            v-if="!isViewMode"
+            class="button button-primary"
+            type="button"
+            :disabled="submitting"
+            @click="submit"
+          >
             {{ submitting ? '正在保存' : (isEditing ? '保存修改' : '创建档案') }}
           </button>
-          <button class="button" type="button" :disabled="submitting" @click="cancel">取消</button>
+          <button class="button" type="button" :disabled="submitting" @click="cancel">
+            {{ isViewMode ? '返回列表' : '取消' }}
+          </button>
         </div>
       </template>
     </section>
@@ -382,6 +401,9 @@ onMounted(load)
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .form-actions {

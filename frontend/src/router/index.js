@@ -55,6 +55,12 @@ const router = createRouter({
       meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
     },
     {
+      path: '/students/:id',
+      name: 'student-view',
+      component: StudentProfileFormView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
       path: '/students/import',
       name: 'student-import',
       component: StudentImportView,
