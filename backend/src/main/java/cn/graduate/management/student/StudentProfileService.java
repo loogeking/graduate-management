@@ -545,7 +545,7 @@ public class StudentProfileService {
     private String normalizeStudentName(String studentName) {
         String normalized = studentName == null ? null : studentName.strip();
         if (!StudentFieldRules.isValidStudentName(normalized)) {
-            throw validationError("姓名只能是 2 至 20 个汉字");
+            throw validationError("姓名只能是 2 至 20 个汉字，可用「·」分隔少数民族姓名");
         }
         return normalized;
     }

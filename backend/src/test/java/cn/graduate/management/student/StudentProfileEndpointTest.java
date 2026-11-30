@@ -329,7 +329,7 @@ class StudentProfileEndpointTest {
     void studentNameMustBeChineseCharacters() throws Exception {
         MockHttpSession adminSession = login(ADMIN_A_LOGIN, "Password123!");
 
-        for (String invalidName : List.of("Tom", "张3", "张 三", "张")) {
+        for (String invalidName : List.of("Tom", "张3", "张 三", "张", "·张三", "张三·", "张··三")) {
             String payload = """
                     {
                       "studentNo": "9900000000002",
@@ -356,6 +356,31 @@ class StudentProfileEndpointTest {
         }
 
         assertEquals(0, countProfiles("9900000000002"));
+
+        // 少数民族姓名允许用间隔号分隔
+        mockMvc.perform(post("/api/admin/student-profiles")
+                        .session(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "studentNo": "9900000000003",
+                                  "studentName": "阿依古丽·买买提",
+                                  "gender": "女",
+                                  "ethnicity": "维吾尔族",
+                                  "nativePlace": "新疆维吾尔自治区乌鲁木齐市",
+                                  "politicalStatus": "共青团员",
+                                  "collegeId": %d,
+                                  "majorId": %d,
+                                  "admissionYear": 2022,
+                                  "graduationDate": "2026-06-30",
+                                  "initialPassword": "Init1234!"
+                                }
+                                """.formatted(collegeAId, majorAId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.studentNo").value("9900000000003"));
+
+        assertEquals(1, countProfiles("9900000000003"));
     }
 
     private void createProfile(

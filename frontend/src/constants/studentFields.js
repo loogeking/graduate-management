@@ -1,8 +1,19 @@
 // 与后端 StudentFieldRules 保持一致的字段取值范围。
 export const STUDENT_NO_PATTERN = /^\d{13}$/
 
-// 姓名只允许汉字，2 至 20 个字
-export const STUDENT_NAME_PATTERN = /^[\u4e00-\u9fa5]{2,20}$/
+// 姓名只允许汉字，可用「·」分隔少数民族姓名，总长 2 至 20 个字符
+export const STUDENT_NAME_PATTERN = /^[\u4e00-\u9fa5]+(·[\u4e00-\u9fa5]+)*$/
+
+export function studentNameIssue(name) {
+  const text = (name ?? '').trim()
+  if (text.length < 2 || text.length > 20) {
+    return '姓名只能是 2 至 20 个汉字'
+  }
+  if (!STUDENT_NAME_PATTERN.test(text)) {
+    return '姓名只能包含汉字，可用「·」分隔，例如：阿依古丽·买买提'
+  }
+  return null
+}
 
 export const GENDERS = ['男', '女']
 

@@ -10,7 +10,8 @@ final class StudentFieldRules {
 
     static final Pattern STUDENT_NO_PATTERN = Pattern.compile("^\\d{13}$");
 
-    static final Pattern STUDENT_NAME_PATTERN = Pattern.compile("^[\\u4e00-\\u9fa5]{2,20}$");
+    static final Pattern STUDENT_NAME_PATTERN =
+            Pattern.compile("^[\\u4e00-\\u9fa5]+(·[\\u4e00-\\u9fa5]+)*$");
 
     static final List<String> GENDERS = List.of("男", "女");
 
@@ -51,10 +52,13 @@ final class StudentFieldRules {
     }
 
     /**
-     * 姓名只允许汉字，长度 2 至 20 个汉字。
+     * 姓名只允许汉字，可用「·」分隔少数民族姓名；总长度 2 至 20 个字符。
      */
     static boolean isValidStudentName(String studentName) {
-        return studentName != null && STUDENT_NAME_PATTERN.matcher(studentName).matches();
+        if (studentName == null || studentName.length() < 2 || studentName.length() > 20) {
+            return false;
+        }
+        return STUDENT_NAME_PATTERN.matcher(studentName).matches();
     }
 
     static boolean isValidGender(String gender) {

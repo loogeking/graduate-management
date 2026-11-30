@@ -7,9 +7,9 @@ import {
   ETHNICITIES,
   GENDERS,
   POLITICAL_STATUSES,
-  STUDENT_NAME_PATTERN,
   STUDENT_NO_PATTERN,
   passwordIssue,
+  studentNameIssue,
 } from '../constants/studentFields'
 import { PROVINCES, REGIONS, joinNativePlace, splitNativePlace } from '../constants/chinaRegions'
 
@@ -96,8 +96,9 @@ function validate() {
   if (!STUDENT_NO_PATTERN.test(form.studentNo.trim())) {
     return '学号必须是 13 位数字'
   }
-  if (!STUDENT_NAME_PATTERN.test(form.studentName.trim())) {
-    return '姓名只能是 2 至 20 个汉字'
+  const nameIssue = studentNameIssue(form.studentName)
+  if (nameIssue) {
+    return nameIssue
   }
   if (!GENDERS.includes(form.gender)) {
     return '性别只能是 男 或 女'
@@ -214,7 +215,7 @@ onMounted(load)
           <label class="field">
             <span>姓名</span>
             <input v-model="form.studentName" maxlength="20" placeholder="2-20 个汉字">
-            <small>只允许输入汉字</small>
+            <small>只允许汉字，少数民族姓名可用「·」分隔</small>
           </label>
 
           <label class="field">

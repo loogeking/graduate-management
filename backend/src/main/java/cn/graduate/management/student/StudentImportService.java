@@ -249,7 +249,7 @@ public class StudentImportService {
         if (isBlank(row.studentName())) {
             errors.add(new ImportError(row.rowNumber(), "姓名", "姓名不能为空"));
         } else if (!StudentFieldRules.isValidStudentName(row.studentName().strip())) {
-            errors.add(new ImportError(row.rowNumber(), "姓名", "姓名只能是 2 至 20 个汉字"));
+            errors.add(new ImportError(row.rowNumber(), "姓名", "姓名只能是 2 至 20 个汉字，可用「·」分隔"));
         }
 
         if (isBlank(row.nativePlace())) {

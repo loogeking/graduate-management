@@ -116,7 +116,11 @@ public class StudentProfileController {
             @Pattern(regexp = "^\\d{13}$", message = "学号必须是 13 位数字")
             String studentNo,
             @NotBlank
-            @Pattern(regexp = "^[\\u4e00-\\u9fa5]{2,20}$", message = "姓名只能是 2 至 20 个汉字")
+            @Size(min = 2, max = 20, message = "姓名长度必须为 2 至 20 个字符")
+            @Pattern(
+                    regexp = "^[\\u4e00-\\u9fa5]+(·[\\u4e00-\\u9fa5]+)*$",
+                    message = "姓名只能包含汉字，可用「·」分隔少数民族姓名"
+            )
             String studentName,
             @NotBlank @Size(max = 20) String gender,
             @NotBlank @Size(max = 50) String ethnicity,
@@ -131,7 +135,12 @@ public class StudentProfileController {
     }
 
     public record PatchStudentProfileRequest(
-            @Pattern(regexp = "^[\\u4e00-\\u9fa5]{2,20}$", message = "姓名只能是 2 至 20 个汉字") String studentName,
+            @Size(min = 2, max = 20, message = "姓名长度必须为 2 至 20 个字符")
+            @Pattern(
+                    regexp = "^[\\u4e00-\\u9fa5]+(·[\\u4e00-\\u9fa5]+)*$",
+                    message = "姓名只能包含汉字，可用「·」分隔少数民族姓名"
+            )
+            String studentName,
             @Size(max = 20) @Pattern(regexp = ".*\\S.*") String gender,
             @Size(max = 50) @Pattern(regexp = ".*\\S.*") String ethnicity,
             @Size(max = 100) @Pattern(regexp = ".*\\S.*") String nativePlace,
