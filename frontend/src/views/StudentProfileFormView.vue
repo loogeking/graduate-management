@@ -40,8 +40,11 @@ const form = reactive({
 const nativeProvince = ref('')
 const nativeCity = ref('')
 const nativeCities = computed(() => (
-  nativeProvince.value ? (REGIONS[nativeProvince.value] ?? []) : []
+  nativeProvince.value
+    ? [...(REGIONS[nativeProvince.value] ?? [])].sort((left, right) => left.localeCompare(right, 'zh'))
+    : []
 ))
+const provinceOptions = computed(() => [...PROVINCES].sort((left, right) => left.localeCompare(right, 'zh')))
 
 function onProvinceChange() {
   nativeCity.value = nativeCities.value.length === 1 ? nativeCities.value[0] : ''
@@ -230,7 +233,7 @@ onMounted(load)
             <div class="native-selects">
               <select v-model="nativeProvince" aria-label="籍贯省份" @change="onProvinceChange">
                 <option value="">选择省份</option>
-                <option v-for="item in PROVINCES" :key="item" :value="item">{{ item }}</option>
+                <option v-for="item in provinceOptions" :key="item" :value="item">{{ item }}</option>
               </select>
               <select v-model="nativeCity" aria-label="籍贯城市" :disabled="!nativeProvince">
                 <option value="">选择城市</option>
