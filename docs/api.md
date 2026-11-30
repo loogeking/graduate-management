@@ -130,6 +130,186 @@
 
 `PATCH /api/majors/{id}` 仅 `SUPER_ADMIN` 可用。可以提交 `majorCode`、`majorName` 或 `enabled` 中的一个或多个字段，至少需要一个字段。
 
+## 学生档案
+
+档案与学生账号一对一。学院管理员可以**读取全校**档案，写操作仅限本人所属学院；超级管理员可读写全校。
+
+### 列表
+
+`GET /api/admin/student-profiles` 需要 `ADMIN` 或 `SUPER_ADMIN`。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `page` | int | 1 | 页码，从 1 开始 |
+| `pageSize` | int | 20 | 每页条数，超过 100 按 100 处理 |
+| `collegeId` | long | 无 | 按学院筛选 |
+| `majorId` | long | 无 | 按专业筛选 |
+| `admissionYear` | int | 无 | 按入学届筛选 |
+| `keyword` | string | 无 | 学号或姓名模糊匹配 |
+| `includeDeleted` | bool | false | 仅 `SUPER_ADMIN` 可用 |
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 150,
+    "items": [
+      {
+        "id": 1,
+        "studentNo": "2021001010101",
+        "studentName": "孙婧",
+        "gender": "女",
+        "ethnicity": "汉族",
+        "nativePlace": "江西省鹰潭市",
+        "politicalStatus": "共青团员",
+        "collegeId": 1,
+        "collegeName": "信息与软件工程",
+        "majorId": 1,
+        "majorName": "计算机科学与技术",
+        "admissionYear": 2021,
+        "graduationDate": "2025-06-30",
+        "importBatchId": 1,
+        "deletedAt": null,
+        "accountEnabled": true
+      }
+    ]
+  }
+}
+```
+
+### 新增（单条补录）
+
+`POST /api/admin/student-profiles` 需要 `ADMIN` 或 `SUPER_ADMIN`，成功返回 HTTP 201。
+
+```json
+{
+  "studentNo": "2021001010101",
+  "studentName": "孙婧",
+  "gender": "女",
+  "ethnicity": "汉族",
+  "nativePlace": "江西省鹰潭市",
+  "politicalStatus": "共青团员",
+  "collegeId": 1,
+  "majorId": 1,
+  "admissionYear": 2021,
+  "graduationDate": "2025-06-30",
+  "initialPassword": "Campus@2021001"
+}
+```
+
+成功时 `data` 为 `{ "id": 1, "studentNo": "2021001010101", "userId": 10 }`。
+
+规则：
+
+- 学号为 8 至 20 位数字，按字符串存储以保留前导零
+- 初始密码 8 至 20 个字符，且大写字母、小写字母、数字、符号四类中至少含三类
+- 学院与专业必须存在且启用，专业必须属于所选学院
+- 学生账号与档案在**同一事务**内创建，账号角色为 `STUDENT`，`college_id` 为空
+- 补录档案的 `importBatchId` 为空，不占用入学届批次
+- 学号重复返回 409 `STATE_CONFLICT`
+
+### 修改
+
+`PATCH /api/admin/student-profiles/{id}` 需要 `ADMIN`（本学院）或 `SUPER_ADMIN`。
+
+可提交字段：`studentName`、`gender`、`ethnicity`、`nativePlace`、`politicalStatus`、`collegeId`、`majorId`、`admissionYear`、`graduationDate`，至少一个，否则返回 400。
+
+- **学号不可修改**，请求中传入也会被忽略
+- 修改学院时同时校验新学院的写入权限，并保证专业属于最终学院
+- 已删除的档案返回 404
+
+### 逻辑删除
+
+`DELETE /api/admin/student-profiles/{id}` 需要 `ADMIN`（本学院）或 `SUPER_ADMIN`。
+
+- 写入 `deletedAt`，并把对应学生账号置为停用，两步在同一事务内
+- 删除后常规列表、`/api/me/profile` 均不再返回该档案，该学生的会话会被 `ActiveAccountFilter` 拒绝
+- 已删除的档案再次删除返回 409 `STATE_CONFLICT`
+
+### 本人档案
+
+`GET /api/me/profile` 需要 `STUDENT`，只按登录身份定位，不接受任何请求参数指定学生。
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "id": 1,
+    "studentNo": "2021001010101",
+    "studentName": "孙婧",
+    "gender": "女",
+    "ethnicity": "汉族",
+    "nativePlace": "江西省鹰潭市",
+    "politicalStatus": "共青团员",
+    "collegeName": "信息与软件工程",
+    "majorName": "计算机科学与技术",
+    "admissionYear": 2021,
+    "graduationDate": "2025-06-30"
+  }
+}
+```
+
+本接口只提供数据。是否已到毕业日期、能否提交去向，由去向模块判断。档案不存在或已删除返回 404 `RESOURCE_NOT_FOUND`。
+
+## 名册导入
+
+仅 `SUPER_ADMIN` 可用，请求为 `multipart/form-data`，字段为 `file` 与 `admissionYear`。列定义与编号对照见 [名册模板说明](roster-template.md)。
+
+### 预览
+
+`POST /api/import-batches/preview`
+
+**不写库**，只做完整校验。全部通过时返回 HTTP 200：
+
+```json
+{
+  "code": "OK",
+  "message": "预览成功",
+  "data": { "totalRows": 150, "validRows": 150, "errors": [] }
+}
+```
+
+存在错误时返回 HTTP 400，`data` 结构与上相同，`errors` 每项为 `{row, field, message}`：
+
+```json
+{
+  "code": "VALIDATION_FAILED",
+  "message": "名册校验失败，请修正错误后重新上传",
+  "data": {
+    "totalRows": 150,
+    "validRows": 149,
+    "errors": [
+      { "row": 4, "field": "毕业日期", "message": "毕业日期格式应为 yyyy-MM-dd" }
+    ]
+  }
+}
+```
+
+`row` 是 Excel 中可见的行号，表头为第 1 行。同一行可能有多个错误。该入学届已成功导入时返回 409 `STATE_CONFLICT`。
+
+### 确认导入
+
+`POST /api/import-batches/confirm`
+
+- 会重新读取文件并**完整校验一次**，预览之后数据发生变化（例如学号被占用）同样会被拦截
+- 校验通过后，在**同一个事务**内依次写入成功批次、学生账号与学生档案
+- 任意一行写入失败时整批回滚，账号、档案与批次的新增数量均为 0
+- 同一入学届并发确认时，最多一个请求成功，其余返回 409 `STATE_CONFLICT`
+
+成功返回 HTTP 201：
+
+```json
+{
+  "code": "OK",
+  "message": "名册导入成功",
+  "data": { "batchId": 1, "admissionYear": 2021, "importedCount": 150 }
+}
+```
+
 ## 后端模块接入约定
 
 - 注入 `CurrentUserService`，使用 `requireCurrentUser()` 读取当前 `CurrentUserPrincipal`，其字段为 `id`、`loginNo`、`role` 和 `collegeId`。
@@ -146,6 +326,6 @@
 | 401 | `AUTHENTICATION_REQUIRED` | 未登录、凭据错误或会话失效 |
 | 403 | `FORBIDDEN` | 当前角色无权执行操作 |
 | 403 | `CSRF_VALIDATION_FAILED` | 缺少有效的 CSRF token，请刷新后重试 |
-| 404 | `RESOURCE_NOT_FOUND` | 指定学院或专业不存在 |
-| 409 | `STATE_CONFLICT` | 唯一编号、名称等与现有数据冲突 |
+| 404 | `RESOURCE_NOT_FOUND` | 指定学院、专业或学生档案不存在，或档案已逻辑删除 |
+| 409 | `STATE_CONFLICT` | 唯一编号、名称冲突；学号重复建档；该入学届已成功导入；重复删除已删除档案 |
 | 500 | `INTERNAL_ERROR` | 未预期的服务端错误 |
