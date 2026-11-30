@@ -6,6 +6,7 @@ import cn.graduate.management.common.BusinessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,17 +38,20 @@ public class StudentImportService {
     private final JdbcTemplate jdbcTemplate;
     private final RosterParser rosterParser;
     private final AccountService accountService;
+    private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
 
     public StudentImportService(
             JdbcTemplate jdbcTemplate,
             RosterParser rosterParser,
             AccountService accountService,
+            PasswordEncoder passwordEncoder,
             PlatformTransactionManager transactionManager
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.rosterParser = rosterParser;
         this.accountService = accountService;
+        this.passwordEncoder = passwordEncoder;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -118,11 +122,16 @@ public class StudentImportService {
 
         Map<String, CollegeRow> colleges = loadColleges();
         Map<String, MajorRow> majors = loadMajors();
+        Map<String, Boolean> accountStates = loadAccountStates();
 
         try {
             for (RosterParser.ParsedRow row : rows) {
                 CollegeRow college = colleges.get(row.collegeCode().strip());
                 MajorRow major = majors.get(row.majorCode().strip());
+                if (Boolean.TRUE.equals(accountStates.get(row.studentNo()))) {
+                    reviveFromImport(row, college, major, batchId);
+                    continue;
+                }
                 AccountService.CreatedAccount account =
                         accountService.createStudentAccount(row.studentNo(), row.initialPassword());
                 jdbcTemplate.update(
@@ -148,17 +157,53 @@ public class StudentImportService {
         return new ImportResult(batchId, admissionYear, rows.size());
     }
 
+    /**
+     * 名册中命中已逻辑删除的学号时，复活原档案：恢复账号、重置密码并覆盖字段。
+     */
+    private void reviveFromImport(
+            RosterParser.ParsedRow row,
+            CollegeRow college,
+            MajorRow major,
+            Long batchId
+    ) {
+        jdbcTemplate.update(
+                "UPDATE SYS_USER SET password_hash = ?, enabled = TRUE WHERE login_no = ?",
+                passwordEncoder.encode(row.initialPassword()),
+                row.studentNo()
+        );
+        jdbcTemplate.update(
+                """
+                UPDATE STUDENT_PROFILE
+                SET student_name = ?, gender = ?, ethnicity = ?, native_place = ?,
+                    political_status = ?, college_id = ?, major_id = ?, admission_year = ?,
+                    graduation_date = ?, import_batch_id = ?, deleted_at = NULL
+                WHERE student_no = ?
+                """,
+                row.studentName().strip(),
+                row.gender().strip(),
+                row.ethnicity().strip(),
+                row.nativePlace().strip(),
+                row.politicalStatus().strip(),
+                college.id(),
+                major.id(),
+                row.admissionYear(),
+                row.graduationDate(),
+                batchId,
+                row.studentNo()
+        );
+    }
+
     private ImportPreviewResult validate(List<RosterParser.ParsedRow> rows, int admissionYear) {
         Map<String, CollegeRow> colleges = loadColleges();
         Map<String, MajorRow> majors = loadMajors();
-        Set<String> existingLoginNos = loadLoginNos();
+        Map<String, Boolean> accountStates = loadAccountStates();
         Set<String> seenStudentNos = new HashSet<>();
 
         List<ImportError> errors = new ArrayList<>();
         int validRows = 0;
         for (RosterParser.ParsedRow row : rows) {
             int errorCountBefore = errors.size();
-            validateRow(row, admissionYear, colleges, majors, existingLoginNos, seenStudentNos, errors);
+            validateRow(row, admissionYear, colleges, majors, accountStates, seenStudentNos, errors);
             if (errors.size() == errorCountBefore) {
                 validRows++;
             }
@@ -171,7 +216,7 @@ public class StudentImportService {
             int admissionYear,
             Map<String, CollegeRow> colleges,
             Map<String, MajorRow> majors,
-            Set<String> existingLoginNos,
+            Map<String, Boolean> accountStates,
             Set<String> seenStudentNos,
             List<ImportError> errors
     ) {
@@ -185,7 +230,8 @@ public class StudentImportService {
             if (!seenStudentNos.add(normalized)) {
                 errors.add(new ImportError(row.rowNumber(), "学号", "文件内学号重复"));
             }
-            if (existingLoginNos.contains(normalized)) {
+            Boolean reusable = accountStates.get(normalized);
+            if (reusable != null && !reusable) {
                 errors.add(new ImportError(row.rowNumber(), "学号", "学号已存在"));
             }
         }
@@ -355,15 +401,25 @@ public class StudentImportService {
         return majors;
     }
 
-    private Set<String> loadLoginNos() {
-        Set<String> loginNos = new HashSet<>();
+    /**
+     * 已存在的登录编号 -> 是否可复用（档案已逻辑删除时返回 true，可复活）。
+     */
+    private Map<String, Boolean> loadAccountStates() {
+        Map<String, Boolean> states = new HashMap<>();
         jdbcTemplate.query(
-                "SELECT login_no FROM SYS_USER",
+                """
+                SELECT u.login_no, p.deleted_at
+                FROM SYS_USER u
+                LEFT JOIN STUDENT_PROFILE p ON p.user_id = u.id
+                """,
                 resultSet -> {
-                    loginNos.add(resultSet.getString("login_no"));
+                    states.put(
+                            resultSet.getString("login_no"),
+                            resultSet.getObject("deleted_at") != null
+                    );
                 }
         );
-        return loginNos;
+        return states;
     }
 
     private void requireSuperAdmin(CurrentUserPrincipal currentUser) {

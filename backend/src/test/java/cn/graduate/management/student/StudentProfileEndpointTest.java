@@ -288,6 +288,41 @@ class StudentProfileEndpointTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
+    @Test
+    void deletedStudentNumberCanBeCreatedAgain() throws Exception {
+        MockHttpSession adminSession = login(ADMIN_A_LOGIN, "Password123!");
+        createProfile(adminSession, STUDENT_NO, collegeAId, majorAId);
+        Long profileId = profileId(STUDENT_NO);
+
+        mockMvc.perform(delete("/api/admin/student-profiles/" + profileId)
+                        .session(adminSession)
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/admin/student-profiles")
+                        .session(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createPayload(STUDENT_NO, collegeAId, majorAId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.studentNo").value(STUDENT_NO));
+
+        assertEquals(1, countProfiles(STUDENT_NO), "复活应复用原档案，而不是新增一条");
+        assertEquals(profileId, profileId(STUDENT_NO));
+        assertTrue(jdbcTemplate.queryForObject(
+                "SELECT deleted_at IS NULL FROM STUDENT_PROFILE WHERE id = ?",
+                Boolean.class,
+                profileId
+        ), "复活后 deleted_at 必须清空");
+        assertTrue(jdbcTemplate.queryForObject(
+                "SELECT enabled FROM SYS_USER WHERE login_no = ?",
+                Boolean.class,
+                STUDENT_NO
+        ), "复活后账号必须重新启用");
+
+        login(STUDENT_NO, STUDENT_PASSWORD);
+    }
+
     private void createProfile(
             MockHttpSession session,
             String studentNo,

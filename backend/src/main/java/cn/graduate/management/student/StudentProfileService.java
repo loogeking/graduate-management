@@ -9,6 +9,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,7 +17,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 @Service
 public class StudentProfileService {
@@ -102,15 +102,18 @@ public class StudentProfileService {
     private final JdbcTemplate jdbcTemplate;
     private final CurrentUserService currentUserService;
     private final AccountService accountService;
+    private final PasswordEncoder passwordEncoder;
 
     public StudentProfileService(
             JdbcTemplate jdbcTemplate,
             CurrentUserService currentUserService,
-            AccountService accountService
+            AccountService accountService,
+            PasswordEncoder passwordEncoder
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.currentUserService = currentUserService;
         this.accountService = accountService;
+        this.passwordEncoder = passwordEncoder;
     }
 
     /**
@@ -238,8 +241,25 @@ public class StudentProfileService {
         requireEnabledMajor(request.majorId(), request.collegeId());
         currentUserService.requireCollegeWriteAccess(request.collegeId());
 
-        if (loginNoExists(studentNo)) {
+        // 学号已存在时：档案仍是有效状态则拒绝；档案已逻辑删除则复活原记录，避免撞唯一约束
+        ExistingStudent existing = findExistingStudent(studentNo);
+        if (existing != null && existing.deletedAt() == null) {
             throw conflict("学号已存在，不能重复建档");
+        }
+        if (existing == null && loginNoExists(studentNo)) {
+            throw conflict("学号已存在，不能重复建档");
+        }
+
+        if (existing != null) {
+            revive(
+                    existing,
+                    request,
+                    gender,
+                    ethnicity,
+                    nativePlace,
+                    politicalStatus
+            );
+            return new CreatedProfile(existing.profileId(), studentNo, existing.userId());
         }
 
         try {
@@ -274,6 +294,60 @@ public class StudentProfileService {
         } catch (DuplicateKeyException exception) {
             throw conflict("学号已存在，不能重复建档");
         }
+    }
+
+    /**
+     * 复活已逻辑删除的档案：清 deleted_at、恢复账号、重置密码并覆盖本次提交的字段。
+     */
+    private void revive(
+            ExistingStudent existing,
+            StudentProfileController.CreateStudentProfileRequest request,
+            String gender,
+            String ethnicity,
+            String nativePlace,
+            String politicalStatus
+    ) {
+        jdbcTemplate.update(
+                "UPDATE SYS_USER SET password_hash = ?, enabled = TRUE WHERE id = ?",
+                passwordEncoder.encode(request.initialPassword()),
+                existing.userId()
+        );
+        jdbcTemplate.update(
+                """
+                UPDATE STUDENT_PROFILE
+                SET student_name = ?, gender = ?, ethnicity = ?, native_place = ?,
+                    political_status = ?, college_id = ?, major_id = ?, admission_year = ?,
+                    graduation_date = ?, import_batch_id = NULL, deleted_at = NULL
+                WHERE id = ?
+                """,
+                request.studentName().strip(),
+                gender,
+                ethnicity,
+                nativePlace,
+                politicalStatus,
+                request.collegeId(),
+                request.majorId(),
+                request.admissionYear(),
+                request.graduationDate(),
+                existing.profileId()
+        );
+    }
+
+    private ExistingStudent findExistingStudent(String studentNo) {
+        List<ExistingStudent> rows = jdbcTemplate.query(
+                """
+                SELECT p.id, p.user_id, p.deleted_at
+                FROM STUDENT_PROFILE p
+                WHERE p.student_no = ?
+                """,
+                (resultSet, rowNumber) -> new ExistingStudent(
+                        resultSet.getLong("id"),
+                        resultSet.getLong("user_id"),
+                        resultSet.getObject("deleted_at", LocalDateTime.class)
+                ),
+                studentNo
+        );
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     /**
@@ -532,6 +606,9 @@ public class StudentProfileService {
             Long userId,
             LocalDateTime deletedAt
     ) {
+    }
+
+    private record ExistingStudent(Long profileId, Long userId, LocalDateTime deletedAt) {
     }
 
     public record StudentProfileData(

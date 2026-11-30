@@ -371,6 +371,71 @@ class StudentImportEndpointTest {
         }
     }
 
+    @Test
+    void deletedStudentNoIsRevivedInsteadOfRejected() throws Exception {
+        Long collegeId = jdbcTemplate.queryForObject(
+                "SELECT id FROM COLLEGE WHERE college_code = 'ISE'", Long.class);
+        Long majorId = jdbcTemplate.queryForObject(
+                "SELECT id FROM MAJOR WHERE major_code = 'CS'", Long.class);
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO SYS_USER (login_no, password_hash, role, college_id, enabled)
+                VALUES (?, 'x', 'STUDENT', NULL, FALSE)
+                """,
+                "9910000000009"
+        );
+        Long userId = jdbcTemplate.queryForObject(
+                "SELECT id FROM SYS_USER WHERE login_no = '9910000000009'", Long.class);
+        jdbcTemplate.update(
+                """
+                INSERT INTO STUDENT_PROFILE (
+                    student_no, student_name, gender, ethnicity, native_place,
+                    political_status, college_id, major_id, admission_year,
+                    graduation_date, user_id, deleted_at
+                ) VALUES (?, '旧生', '男', '汉族', '江西省鹰潭市', '群众', ?, ?, 2031, '2026-06-30', ?, NOW())
+                """,
+                "9910000000009",
+                collegeId,
+                majorId,
+                userId
+        );
+
+        byte[] workbook = roster(validRow("9910000000009", "2031"));
+
+        mockMvc.perform(multipart("/api/import-batches/preview")
+                        .file(file(workbook))
+                        .param("admissionYear", String.valueOf(YEAR))
+                        .session(login(SUPER_LOGIN))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.validRows").value(1));
+
+        mockMvc.perform(multipart("/api/import-batches/confirm")
+                        .file(file(workbook))
+                        .param("admissionYear", String.valueOf(YEAR))
+                        .session(login(SUPER_LOGIN))
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.importedCount").value(1));
+
+        assertEquals(1, countProfiles("9910000000009"), "复活应复用原档案");
+        assertTrue(jdbcTemplate.queryForObject(
+                "SELECT deleted_at IS NULL FROM STUDENT_PROFILE WHERE student_no = '9910000000009'",
+                Boolean.class
+        ));
+        assertTrue(jdbcTemplate.queryForObject(
+                "SELECT enabled FROM SYS_USER WHERE login_no = '9910000000009'",
+                Boolean.class
+        ));
+        assertEquals(userId, jdbcTemplate.queryForObject(
+                "SELECT user_id FROM STUDENT_PROFILE WHERE student_no = '9910000000009'",
+                Long.class
+        ));
+
+        login("9910000000009", ROW_PASSWORD);
+    }
+
     private Object[] validRow(String studentNo, String admissionYear) {
         return new Object[]{
                 studentNo, ROW_PASSWORD, "张三", "男", "汉族", "浙江省杭州市", "共青团员",
