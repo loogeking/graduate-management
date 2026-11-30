@@ -40,6 +40,48 @@ const form = reactive({
 
 const nativeProvince = ref('')
 const nativeCity = ref('')
+const graduationDateText = ref('')
+
+function pad(value) {
+  return String(value).padStart(2, '0')
+}
+
+// 输入时按 ××××/××/×× 掩码格式化
+function formatDateMask(raw) {
+  const digits = String(raw ?? '').replace(/\D/g, '').slice(0, 8)
+  const parts = []
+  if (digits.length > 0) {
+    parts.push(digits.slice(0, 4))
+  }
+  if (digits.length > 4) {
+    parts.push(digits.slice(4, 6))
+  }
+  if (digits.length > 6) {
+    parts.push(digits.slice(6, 8))
+  }
+  return parts.join('/')
+}
+
+// 完整且合法的 ××××/××/×× 转成接口需要的 yyyy-MM-dd
+function toIsoDate(text) {
+  const matched = /^(\d{4})\/(\d{2})\/(\d{2})$/.exec(text)
+  if (!matched) {
+    return ''
+  }
+  const year = Number(matched[1])
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return ''
+  }
+  return `${year}-${pad(month)}-${pad(day)}`
+}
+
+function onGraduationInput(event) {
+  graduationDateText.value = formatDateMask(event.target.value)
+  form.graduationDate = toIsoDate(graduationDateText.value)
+}
 const nativeCities = computed(() => (
   nativeProvince.value
     ? [...(REGIONS[nativeProvince.value] ?? [])].sort((left, right) => left.localeCompare(right, 'zh'))
@@ -79,6 +121,7 @@ async function load() {
         admissionYear: profile.admissionYear,
         graduationDate: profile.graduationDate,
       })
+      graduationDateText.value = (profile.graduationDate ?? '').replace(/-/g, '/')
       return
     }
 
@@ -119,7 +162,9 @@ function validate() {
     return '请选择学院和专业'
   }
   if (!form.graduationDate) {
-    return '请选择毕业日期'
+    return graduationDateText.value
+      ? '毕业日期不合法，请按 ××××/××/×× 填写'
+      : '请填写毕业日期（××××/××/××）'
   }
   if (!isEditing.value) {
     const issue = passwordIssue(form.initialPassword)
@@ -280,7 +325,14 @@ onMounted(load)
 
           <label class="field">
             <span>毕业日期</span>
-            <input v-model="form.graduationDate" type="date">
+            <input
+              :value="graduationDateText"
+              maxlength="10"
+              inputmode="numeric"
+              placeholder="××××/××/××"
+              @input="onGraduationInput"
+            >
+            <small>按 ××××/××/×× 填写，例如 2028/06/30</small>
           </label>
 
           <label v-if="!isEditing" class="field">
