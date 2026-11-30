@@ -1,9 +1,10 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { ApiError } from '../api/client'
 import { confirmRoster, previewRoster } from '../api/importBatch'
 
 const fileInput = ref(null)
+const resultPanel = ref(null)
 const admissionYear = ref(new Date().getFullYear())
 const selectedFile = ref(null)
 const previewing = ref(false)
@@ -43,6 +44,14 @@ function describeError(error, fallback) {
   return error instanceof ApiError ? error.message : fallback
 }
 
+async function showValidationErrors(error) {
+  preview.value = error.data
+  const count = error.data.errors.length
+  errorMessage.value = `${error.message}（共 ${count} 处错误，已在下方「校验结果」列出）`
+  await nextTick()
+  resultPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 async function runPreview() {
   previewing.value = true
   errorMessage.value = ''
@@ -57,8 +66,7 @@ async function runPreview() {
     successMessage.value = `校验通过：共 ${result.totalRows} 条记录，全部可以导入。`
   } catch (error) {
     if (error instanceof ApiError && error.data?.errors) {
-      preview.value = error.data
-      errorMessage.value = error.message
+      await showValidationErrors(error)
     } else {
       errorMessage.value = describeError(error, '预览失败，请稍后重试。')
     }
@@ -83,8 +91,7 @@ async function runConfirm() {
     }
   } catch (error) {
     if (error instanceof ApiError && error.data?.errors) {
-      preview.value = error.data
-      errorMessage.value = error.message
+      await showValidationErrors(error)
     } else {
       errorMessage.value = describeError(error, '导入失败，请稍后重试。')
     }
@@ -138,7 +145,7 @@ async function runConfirm() {
       </p>
     </section>
 
-    <section v-if="preview" class="form-panel result-panel">
+    <section v-if="preview" ref="resultPanel" class="form-panel result-panel">
       <div class="section-title">
         <h2>校验结果</h2>
         <span>
