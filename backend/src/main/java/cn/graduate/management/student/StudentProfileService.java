@@ -218,7 +218,7 @@ public class StudentProfileService {
     ) {
         requireAdminRole(currentUser);
         String studentNo = normalizeStudentNo(request.studentNo());
-        validateInitialPassword(request.initialPassword());
+        PasswordPolicy.validate(request.initialPassword());
         requireEnabledCollege(request.collegeId());
         requireEnabledMajor(request.majorId(), request.collegeId());
         currentUserService.requireCollegeWriteAccess(request.collegeId());
@@ -450,28 +450,6 @@ public class StudentProfileService {
             throw validationError("学号必须是 8 至 20 位数字，并保持文本格式以保留前导零");
         }
         return normalized;
-    }
-
-    private void validateInitialPassword(String rawPassword) {
-        if (rawPassword == null || rawPassword.length() < 8 || rawPassword.length() > 20) {
-            throw validationError("初始密码长度必须为 8 至 20 个字符");
-        }
-        int categories = 0;
-        if (rawPassword.chars().anyMatch(Character::isLowerCase)) {
-            categories++;
-        }
-        if (rawPassword.chars().anyMatch(Character::isUpperCase)) {
-            categories++;
-        }
-        if (rawPassword.chars().anyMatch(Character::isDigit)) {
-            categories++;
-        }
-        if (rawPassword.chars().anyMatch(character -> !Character.isLetterOrDigit(character))) {
-            categories++;
-        }
-        if (categories < 3) {
-            throw validationError("初始密码需包含大写字母、小写字母、数字、符号中的至少三类");
-        }
     }
 
     private void requireAdminRole(CurrentUserPrincipal currentUser) {
