@@ -22,6 +22,14 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import cn.graduate.management.auth.CurrentUserPrincipal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -57,6 +65,11 @@ class StudentImportEndpointTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private StudentImportService studentImportService;
+
+    private Long superUserId;
+
     @BeforeEach
     void prepareAccounts() {
         removeFixtures();
@@ -66,6 +79,11 @@ class StudentImportEndpointTest {
         );
         insertUser(SUPER_LOGIN, "SUPER_ADMIN", null);
         insertUser(ADMIN_LOGIN, "ADMIN", collegeId);
+        superUserId = jdbcTemplate.queryForObject(
+                "SELECT id FROM SYS_USER WHERE login_no = ?",
+                Long.class,
+                SUPER_LOGIN
+        );
     }
 
     @AfterEach
@@ -242,6 +260,115 @@ class StudentImportEndpointTest {
                         .with(csrf()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void midBatchDatabaseFailureRollsBackAccountsProfilesAndBatch() throws Exception {
+        byte[] workbook = roster(
+                validRow("99100000001", "2031"),
+                validRow("99100000002", "2031"),
+                validRow("99100000003", "2031")
+        );
+
+        jdbcTemplate.execute("""
+                CREATE TRIGGER trg_handoff_import_fail BEFORE INSERT ON STUDENT_PROFILE
+                FOR EACH ROW
+                BEGIN
+                    IF NEW.student_no = '99100000003' THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'simulated write failure';
+                    END IF;
+                END
+                """);
+        try {
+            mockMvc.perform(multipart("/api/import-batches/confirm")
+                            .file(file(workbook))
+                            .param("admissionYear", String.valueOf(YEAR))
+                            .session(login(SUPER_LOGIN))
+                            .with(csrf()))
+                    .andExpect(status().is5xxServerError());
+
+            assertEquals(0, countUsers("991%"), "已写入的前两行账号必须一起回滚");
+            assertEquals(0, countProfiles("991%"), "档案不能有部分写入");
+            assertEquals(0, countBatches(), "成功批次不能残留");
+        } finally {
+            jdbcTemplate.execute("DROP TRIGGER IF EXISTS trg_handoff_import_fail");
+        }
+    }
+
+    @Test
+    void confirmRechecksStudentNoTakenAfterPreview() throws Exception {
+        byte[] workbook = roster(validRow("99100000005", "2031"));
+        MockHttpSession session = login(SUPER_LOGIN);
+
+        mockMvc.perform(multipart("/api/import-batches/preview")
+                        .file(file(workbook))
+                        .param("admissionYear", String.valueOf(YEAR))
+                        .session(session)
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO SYS_USER (login_no, password_hash, role, college_id, enabled)
+                VALUES (?, 'x', 'STUDENT', NULL, TRUE)
+                """,
+                "99100000005"
+        );
+
+        mockMvc.perform(multipart("/api/import-batches/confirm")
+                        .file(file(workbook))
+                        .param("admissionYear", String.valueOf(YEAR))
+                        .session(session)
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.errors[0].field").value("学号"));
+
+        assertEquals(0, countProfiles("991%"));
+        assertEquals(0, countBatches());
+    }
+
+    @Test
+    void concurrentConfirmForTheSameYearOnlySucceedsOnce() throws Exception {
+        byte[] workbook = roster(validRow("99100000011", "2031"));
+        CurrentUserPrincipal principal =
+                new CurrentUserPrincipal(superUserId, SUPER_LOGIN, "SUPER_ADMIN", null);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger();
+
+        try {
+            Future<?> first = executor.submit(() -> runConfirm(principal, workbook, start, successes));
+            Future<?> second = executor.submit(() -> runConfirm(principal, workbook, start, successes));
+            start.countDown();
+            first.get(60, TimeUnit.SECONDS);
+            second.get(60, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(1, successes.get(), "两个同届确认请求最多只能有一个成功");
+        assertEquals(1, countBatches());
+        assertEquals(1, countUsers("991%"));
+        assertEquals(1, countProfiles("991%"));
+    }
+
+    private void runConfirm(
+            CurrentUserPrincipal principal,
+            byte[] workbook,
+            CountDownLatch start,
+            AtomicInteger successes
+    ) {
+        try {
+            start.await(10, TimeUnit.SECONDS);
+            StudentImportService.ImportOutcome outcome =
+                    studentImportService.confirm(principal, file(workbook), YEAR);
+            if (outcome.result() != null) {
+                successes.incrementAndGet();
+            }
+        } catch (Exception ignored) {
+            // 唯一键冲突或锁等待失败都记为“本次没有成功”，由断言统一核对
+        }
     }
 
     private Object[] validRow(String studentNo, String admissionYear) {
