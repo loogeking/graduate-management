@@ -33,6 +33,40 @@ function resetPreview() {
   previewedFileName.value = ''
 }
 
+// 同一「字段 + 原因」只显示一行，行号合并展示，避免 150 行同样的错误刷屏。
+const groupedErrors = computed(() => {
+  if (!preview.value) {
+    return []
+  }
+  const groups = new Map()
+  for (const item of preview.value.errors) {
+    const key = `${item.field}\u0000${item.message}`
+    if (!groups.has(key)) {
+      groups.set(key, { field: item.field, message: item.message, rows: [] })
+    }
+    groups.get(key).rows.push(item.row)
+  }
+  return [...groups.values()].map((group) => ({
+    field: group.field,
+    message: group.message,
+    count: group.rows.length,
+    rowsText: formatRows(group.rows),
+  }))
+})
+
+function formatRows(rows) {
+  const sorted = [...rows].sort((left, right) => left - right)
+  if (sorted.length === 1) {
+    return String(sorted[0])
+  }
+  const contiguous = sorted.every((row, index) => index === 0 || row === sorted[index - 1] + 1)
+  if (contiguous) {
+    return `${sorted[0]}–${sorted[sorted.length - 1]}`
+  }
+  const head = sorted.slice(0, 8).join('、')
+  return sorted.length > 8 ? `${head} 等` : head
+}
+
 function onFileChange(event) {
   selectedFile.value = event.target.files?.[0] ?? null
   resetPreview()
@@ -150,19 +184,22 @@ async function runConfirm() {
         <h2>校验结果</h2>
         <span>
           共 {{ preview.totalRows }} 行，可导入 {{ preview.validRows }} 行，
-          错误 {{ preview.errors.length }} 处
+          错误 {{ preview.errors.length }} 处（{{ groupedErrors.length }} 类）
         </span>
       </div>
 
-      <table v-if="preview.errors.length" class="error-table">
+      <table v-if="groupedErrors.length" class="error-table">
         <thead>
-          <tr><th>Excel 行号</th><th>字段</th><th>原因</th></tr>
+          <tr>
+            <th>Excel 行号</th><th>字段</th><th>原因</th><th class="error-count">处数</th>
+          </tr>
         </thead>
         <tbody>
-          <tr v-for="(item, index) in preview.errors" :key="`${item.row}-${item.field}-${index}`">
-            <td>{{ item.row }}</td>
+          <tr v-for="(item, index) in groupedErrors" :key="index">
+            <td>{{ item.rowsText }}</td>
             <td>{{ item.field }}</td>
             <td>{{ item.message }}</td>
+            <td class="error-count">{{ item.count }}</td>
           </tr>
         </tbody>
       </table>
@@ -219,6 +256,12 @@ async function runConfirm() {
 
 .error-table td:first-child {
   width: 96px;
+  color: #7b857d;
+}
+
+.error-table .error-count {
+  width: 72px;
+  text-align: right;
   color: #7b857d;
 }
 
