@@ -20,6 +20,10 @@ export function listStudentProfiles({
   return request(`/api/admin/student-profiles?${query.toString()}`)
 }
 
+export function getStudentProfile(id) {
+  return request(`/api/admin/student-profiles/${id}`)
+}
+
 export function createStudentProfile(payload) {
   return request('/api/admin/student-profiles', { method: 'POST', body: payload })
 }

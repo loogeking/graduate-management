@@ -20,12 +20,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 @Service
 public class StudentImportService {
 
-    private static final Pattern STUDENT_NO_PATTERN = Pattern.compile("^\\d{8,20}$");
     private static final int FILE_NAME_MAX_LENGTH = 255;
 
     private static final String INSERT_PROFILE = """
@@ -180,8 +178,8 @@ public class StudentImportService {
         String studentNo = row.studentNo();
         if (isBlank(studentNo)) {
             errors.add(new ImportError(row.rowNumber(), "学号", "学号不能为空"));
-        } else if (!STUDENT_NO_PATTERN.matcher(studentNo.strip()).matches()) {
-            errors.add(new ImportError(row.rowNumber(), "学号", "学号必须是 8 至 20 位数字"));
+        } else if (!StudentFieldRules.isValidStudentNo(studentNo.strip())) {
+            errors.add(new ImportError(row.rowNumber(), "学号", "学号必须是 13 位数字"));
         } else {
             String normalized = studentNo.strip();
             if (!seenStudentNos.add(normalized)) {
@@ -203,10 +201,38 @@ public class StudentImportService {
         }
 
         requireText(row, "姓名", row.studentName(), errors);
-        requireText(row, "性别", row.gender(), errors);
-        requireText(row, "民族", row.ethnicity(), errors);
-        requireText(row, "籍贯", row.nativePlace(), errors);
-        requireText(row, "政治面貌", row.politicalStatus(), errors);
+
+        if (isBlank(row.nativePlace())) {
+            errors.add(new ImportError(row.rowNumber(), "籍贯", "籍贯不能为空"));
+        } else if (!StudentFieldRules.isValidNativePlace(row.nativePlace().strip())) {
+            errors.add(new ImportError(
+                    row.rowNumber(),
+                    "籍贯",
+                    "籍贯必须以省份开头，例如：江西省鹰潭市"
+            ));
+        }
+
+        if (isBlank(row.gender())) {
+            errors.add(new ImportError(row.rowNumber(), "性别", "性别不能为空"));
+        } else if (!StudentFieldRules.isValidGender(row.gender().strip())) {
+            errors.add(new ImportError(row.rowNumber(), "性别", "性别只能是 男 或 女"));
+        }
+
+        if (isBlank(row.ethnicity())) {
+            errors.add(new ImportError(row.rowNumber(), "民族", "民族不能为空"));
+        } else if (!StudentFieldRules.isValidEthnicity(row.ethnicity().strip())) {
+            errors.add(new ImportError(row.rowNumber(), "民族", "民族必须是国家标准的 56 个民族之一"));
+        }
+
+        if (isBlank(row.politicalStatus())) {
+            errors.add(new ImportError(row.rowNumber(), "政治面貌", "政治面貌不能为空"));
+        } else if (!StudentFieldRules.isValidPoliticalStatus(row.politicalStatus().strip())) {
+            errors.add(new ImportError(
+                    row.rowNumber(),
+                    "政治面貌",
+                    "政治面貌取值不在允许范围内"
+            ));
+        }
 
         if (row.admissionYear() == null) {
             errors.add(new ImportError(row.rowNumber(), "入学届", "入学届必须是整数"));

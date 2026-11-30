@@ -23,7 +23,6 @@ public class StudentProfileService {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final int MAX_PAGE_SIZE = 100;
-    private static final Pattern STUDENT_NO_PATTERN = Pattern.compile("^\\d{8,20}$");
 
     private static final String LIST_SELECT = """
             SELECT p.id,
@@ -209,6 +208,18 @@ public class StudentProfileService {
     }
 
     /**
+     * 管理员查看单条档案，供编辑页使用。已逻辑删除的档案按不存在处理。
+     */
+    public StudentProfileData findOne(CurrentUserPrincipal currentUser, Long id) {
+        requireAdminRole(currentUser);
+        StudentProfileData profile = findById(id);
+        if (profile.deletedAt() != null) {
+            throw notFound("学生档案不存在或已删除");
+        }
+        return profile;
+    }
+
+    /**
      * 单条补录：学生账号与档案在同一个事务中写入，import_batch_id 保持为空。
      */
     @Transactional
@@ -218,6 +229,10 @@ public class StudentProfileService {
     ) {
         requireAdminRole(currentUser);
         String studentNo = normalizeStudentNo(request.studentNo());
+        String gender = normalizeGender(request.gender());
+        String ethnicity = normalizeEthnicity(request.ethnicity());
+        String politicalStatus = normalizePoliticalStatus(request.politicalStatus());
+        String nativePlace = normalizeNativePlace(request.nativePlace());
         PasswordPolicy.validate(request.initialPassword());
         requireEnabledCollege(request.collegeId());
         requireEnabledMajor(request.majorId(), request.collegeId());
@@ -240,10 +255,10 @@ public class StudentProfileService {
                     """,
                     studentNo,
                     request.studentName().strip(),
-                    request.gender().strip(),
-                    request.ethnicity().strip(),
-                    request.nativePlace().strip(),
-                    request.politicalStatus().strip(),
+                    gender,
+                    ethnicity,
+                    nativePlace,
+                    politicalStatus,
                     request.collegeId(),
                     request.majorId(),
                     request.admissionYear(),
@@ -306,19 +321,19 @@ public class StudentProfileService {
         }
         if (request.gender() != null) {
             assignments.add("gender = ?");
-            parameters.add(request.gender().strip());
+            parameters.add(normalizeGender(request.gender()));
         }
         if (request.ethnicity() != null) {
             assignments.add("ethnicity = ?");
-            parameters.add(request.ethnicity().strip());
+            parameters.add(normalizeEthnicity(request.ethnicity()));
         }
         if (request.nativePlace() != null) {
             assignments.add("native_place = ?");
-            parameters.add(request.nativePlace().strip());
+            parameters.add(normalizeNativePlace(request.nativePlace()));
         }
         if (request.politicalStatus() != null) {
             assignments.add("political_status = ?");
-            parameters.add(request.politicalStatus().strip());
+            parameters.add(normalizePoliticalStatus(request.politicalStatus()));
         }
         if (request.collegeId() != null) {
             assignments.add("college_id = ?");
@@ -446,8 +461,42 @@ public class StudentProfileService {
             throw validationError("学号不能为空");
         }
         String normalized = studentNo.strip();
-        if (!STUDENT_NO_PATTERN.matcher(normalized).matches()) {
-            throw validationError("学号必须是 8 至 20 位数字，并保持文本格式以保留前导零");
+        if (!StudentFieldRules.isValidStudentNo(normalized)) {
+            throw validationError("学号必须是 13 位数字");
+        }
+        return normalized;
+    }
+
+    private String normalizeGender(String gender) {
+        String normalized = gender == null ? null : gender.strip();
+        if (!StudentFieldRules.isValidGender(normalized)) {
+            throw validationError("性别只能是 男 或 女");
+        }
+        return normalized;
+    }
+
+    private String normalizePoliticalStatus(String politicalStatus) {
+        String normalized = politicalStatus == null ? null : politicalStatus.strip();
+        if (!StudentFieldRules.isValidPoliticalStatus(normalized)) {
+            throw validationError(
+                    "政治面貌必须是：" + String.join("、", StudentFieldRules.POLITICAL_STATUSES)
+            );
+        }
+        return normalized;
+    }
+
+    private String normalizeEthnicity(String ethnicity) {
+        String normalized = ethnicity == null ? null : ethnicity.strip();
+        if (!StudentFieldRules.isValidEthnicity(normalized)) {
+            throw validationError("民族必须是国家标准的 56 个民族之一");
+        }
+        return normalized;
+    }
+
+    private String normalizeNativePlace(String nativePlace) {
+        String normalized = nativePlace == null ? null : nativePlace.strip();
+        if (!StudentFieldRules.isValidNativePlace(normalized)) {
+            throw validationError("籍贯必须以省份开头，长度不超过 100，例如：江西省鹰潭市");
         }
         return normalized;
     }

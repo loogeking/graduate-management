@@ -1,0 +1,334 @@
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ApiError, getColleges, getMajors } from '../api/client'
+import { createStudentProfile, getStudentProfile, updateStudentProfile } from '../api/studentProfile'
+import {
+  ETHNICITIES,
+  GENDERS,
+  POLITICAL_STATUSES,
+  STUDENT_NO_PATTERN,
+  passwordIssue,
+} from '../constants/studentFields'
+import { PROVINCES, REGIONS, joinNativePlace, splitNativePlace } from '../constants/chinaRegions'
+
+const route = useRoute()
+const router = useRouter()
+
+const editingId = ref(route.params.id ? Number(route.params.id) : null)
+const isEditing = computed(() => editingId.value !== null)
+
+const colleges = ref([])
+const majors = ref([])
+const loading = ref(true)
+const submitting = ref(false)
+const errorMessage = ref('')
+
+const form = reactive({
+  studentNo: '',
+  studentName: '',
+  gender: GENDERS[0],
+  ethnicity: '汉族',
+  politicalStatus: '共青团员',
+  collegeId: '',
+  majorId: '',
+  admissionYear: 2022,
+  graduationDate: '',
+  initialPassword: '',
+})
+
+const nativeProvince = ref('')
+const nativeCity = ref('')
+const nativeCities = computed(() => (
+  nativeProvince.value ? (REGIONS[nativeProvince.value] ?? []) : []
+))
+
+function onProvinceChange() {
+  nativeCity.value = nativeCities.value.length === 1 ? nativeCities.value[0] : ''
+}
+
+const formMajors = computed(() => majors.value.filter(
+  (major) => !form.collegeId || String(major.collegeId) === String(form.collegeId),
+))
+
+async function load() {
+  loading.value = true
+  errorMessage.value = ''
+  try {
+    const [collegeList, majorList] = await Promise.all([getColleges(), getMajors()])
+    colleges.value = collegeList
+    majors.value = majorList
+
+    if (isEditing.value) {
+      const profile = await getStudentProfile(editingId.value)
+      const place = splitNativePlace(profile.nativePlace)
+      nativeProvince.value = place.province
+      nativeCity.value = place.city
+      Object.assign(form, {
+        studentNo: profile.studentNo,
+        studentName: profile.studentName,
+        gender: profile.gender,
+        ethnicity: profile.ethnicity,
+        politicalStatus: profile.politicalStatus,
+        collegeId: String(profile.collegeId),
+        majorId: String(profile.majorId),
+        admissionYear: profile.admissionYear,
+        graduationDate: profile.graduationDate,
+      })
+      return
+    }
+
+    if (collegeList.length) {
+      form.collegeId = String(collegeList[0].id)
+    }
+  } catch (error) {
+    errorMessage.value = error instanceof ApiError ? error.message : '表单数据加载失败。'
+  } finally {
+    loading.value = false
+  }
+}
+
+function validate() {
+  if (!STUDENT_NO_PATTERN.test(form.studentNo.trim())) {
+    return '学号必须是 13 位数字'
+  }
+  if (!form.studentName.trim()) {
+    return '请填写姓名'
+  }
+  if (!GENDERS.includes(form.gender)) {
+    return '性别只能是 男 或 女'
+  }
+  if (!ETHNICITIES.includes(form.ethnicity.trim())) {
+    return '民族必须是国家标准的 56 个民族之一，例如：汉族、回族'
+  }
+  if (!nativeProvince.value) {
+    return '请选择籍贯省份'
+  }
+  if (!nativeCity.value) {
+    return '请选择籍贯城市'
+  }
+  if (!POLITICAL_STATUSES.includes(form.politicalStatus)) {
+    return '请选择有效的政治面貌'
+  }
+  if (!form.collegeId || !form.majorId) {
+    return '请选择学院和专业'
+  }
+  if (!form.graduationDate) {
+    return '请选择毕业日期'
+  }
+  if (!isEditing.value) {
+    const issue = passwordIssue(form.initialPassword)
+    if (issue) {
+      return issue
+    }
+  }
+  return null
+}
+
+async function submit() {
+  const issue = validate()
+  if (issue) {
+    errorMessage.value = issue
+    return
+  }
+
+  submitting.value = true
+  errorMessage.value = ''
+  try {
+    if (isEditing.value) {
+      await updateStudentProfile(editingId.value, {
+        studentName: form.studentName.trim(),
+        gender: form.gender,
+        ethnicity: form.ethnicity.trim(),
+        nativePlace: joinNativePlace(nativeProvince.value, nativeCity.value),
+        politicalStatus: form.politicalStatus,
+        collegeId: Number(form.collegeId),
+        majorId: Number(form.majorId),
+        admissionYear: Number(form.admissionYear),
+        graduationDate: form.graduationDate,
+      })
+      await router.push({ name: 'students', query: { flash: `已保存学号 ${form.studentNo} 的档案` } })
+    } else {
+      await createStudentProfile({
+        studentNo: form.studentNo.trim(),
+        studentName: form.studentName.trim(),
+        gender: form.gender,
+        ethnicity: form.ethnicity.trim(),
+        nativePlace: joinNativePlace(nativeProvince.value, nativeCity.value),
+        politicalStatus: form.politicalStatus,
+        collegeId: Number(form.collegeId),
+        majorId: Number(form.majorId),
+        admissionYear: Number(form.admissionYear),
+        graduationDate: form.graduationDate,
+        initialPassword: form.initialPassword,
+      })
+      await router.push({ name: 'students', query: { flash: `已创建学号 ${form.studentNo.trim()} 的档案` } })
+    }
+  } catch (error) {
+    errorMessage.value = error instanceof ApiError ? error.message : '保存失败，请稍后重试。'
+  } finally {
+    submitting.value = false
+  }
+}
+
+function cancel() {
+  router.push({ name: 'students' })
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <main class="main-content">
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">STUDENT PROFILE</p>
+        <h1>{{ isEditing ? '编辑档案' : '新增档案' }}</h1>
+      </div>
+      <button class="button button-quiet" type="button" @click="cancel">返回列表</button>
+    </section>
+
+    <p v-if="errorMessage" class="notice notice-error" role="alert">{{ errorMessage }}</p>
+
+    <section class="form-panel">
+      <p v-if="loading" class="empty-state">正在加载…</p>
+
+      <template v-else>
+        <div class="profile-form">
+          <label class="field">
+            <span>学号</span>
+            <input
+              v-model="form.studentNo"
+              :disabled="isEditing"
+              maxlength="13"
+              inputmode="numeric"
+              placeholder="13 位数字"
+            >
+            <small>{{ isEditing ? '学号不可修改' : '13 位数字，按文本保存以保留前导零' }}</small>
+          </label>
+
+          <label class="field">
+            <span>姓名</span>
+            <input v-model="form.studentName" maxlength="100">
+          </label>
+
+          <label class="field">
+            <span>性别</span>
+            <select v-model="form.gender">
+              <option v-for="item in GENDERS" :key="item" :value="item">{{ item }}</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>民族</span>
+            <input v-model="form.ethnicity" maxlength="50" placeholder="如：汉族">
+            <small>需为国家标准民族名称，可输入后由系统校验</small>
+          </label>
+
+          <div class="field">
+            <span>籍贯</span>
+            <div class="native-selects">
+              <select v-model="nativeProvince" aria-label="籍贯省份" @change="onProvinceChange">
+                <option value="">选择省份</option>
+                <option v-for="item in PROVINCES" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <select v-model="nativeCity" aria-label="籍贯城市" :disabled="!nativeProvince">
+                <option value="">选择城市</option>
+                <option v-for="item in nativeCities" :key="item" :value="item">{{ item }}</option>
+              </select>
+            </div>
+            <small>先选省份，再选城市；直辖市两个选项同名</small>
+          </div>
+
+          <label class="field">
+            <span>政治面貌</span>
+            <select v-model="form.politicalStatus">
+              <option v-for="item in POLITICAL_STATUSES" :key="item" :value="item">{{ item }}</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>学院</span>
+            <select v-model="form.collegeId" @change="form.majorId = ''">
+              <option value="">请选择学院</option>
+              <option v-for="college in colleges" :key="college.id" :value="String(college.id)">
+                {{ college.collegeName }}
+              </option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>专业</span>
+            <select v-model="form.majorId" :disabled="!form.collegeId">
+              <option value="">请选择专业</option>
+              <option v-for="major in formMajors" :key="major.id" :value="String(major.id)">
+                {{ major.majorName }}
+              </option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>入学届</span>
+            <input v-model="form.admissionYear" type="number" min="1900" max="2100" step="1">
+          </label>
+
+          <label class="field">
+            <span>毕业日期</span>
+            <input v-model="form.graduationDate" type="date">
+          </label>
+
+          <label v-if="!isEditing" class="field">
+            <span>初始密码</span>
+            <input v-model="form.initialPassword" maxlength="20" placeholder="8-20 位，含大小写/数字/符号至少三类">
+            <small>学生首次登录使用该密码，以摘要形式保存</small>
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <button class="button button-primary" type="button" :disabled="submitting" @click="submit">
+            {{ submitting ? '正在保存' : (isEditing ? '保存修改' : '创建档案') }}
+          </button>
+          <button class="button" type="button" :disabled="submitting" @click="cancel">取消</button>
+        </div>
+      </template>
+    </section>
+  </main>
+</template>
+
+<style scoped>
+.profile-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 20px;
+}
+
+.form-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid #edf0ea;
+}
+
+.native-selects {
+  display: flex;
+  gap: 8px;
+}
+
+.native-selects select {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .profile-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .profile-form {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

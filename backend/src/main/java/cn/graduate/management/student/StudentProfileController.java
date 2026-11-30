@@ -67,6 +67,16 @@ public class StudentProfileController {
         );
     }
 
+    @GetMapping("/{id}")
+    public ApiResponse<StudentProfileService.StudentProfileData> detail(@PathVariable Long id) {
+        CurrentUserPrincipal currentUser = currentUserService.requireCurrentUser();
+        return new ApiResponse<>(
+                "OK",
+                "查询成功",
+                studentProfileService.findOne(currentUser, id)
+        );
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<StudentProfileService.CreatedProfile>> create(
             @Valid @RequestBody CreateStudentProfileRequest request
@@ -103,7 +113,7 @@ public class StudentProfileController {
 
     public record CreateStudentProfileRequest(
             @NotBlank
-            @Pattern(regexp = "^\\d{8,20}$", message = "学号必须是 8 至 20 位数字")
+            @Pattern(regexp = "^\\d{13}$", message = "学号必须是 13 位数字")
             String studentNo,
             @NotBlank @Size(max = 100) String studentName,
             @NotBlank @Size(max = 20) String gender,

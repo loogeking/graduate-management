@@ -94,8 +94,8 @@ class StudentImportEndpointTest {
     @Test
     void previewReportsRowErrorsAndWritesNothing() throws Exception {
         byte[] workbook = roster(
-                validRow("99100000001", "2031"),
-                new Object[]{"99100000002", ROW_PASSWORD, "李四", "男", "汉族", "江苏省南京市", "群众",
+                validRow("9910000000001", "2031"),
+                new Object[]{"9910000000002", ROW_PASSWORD, "李四", "男", "汉族", "江苏省南京市", "群众",
                         "信息与软件工程", "ISE", "计算机科学与技术", "CS", 2031, "不是日期"}
         );
 
@@ -118,7 +118,7 @@ class StudentImportEndpointTest {
 
     @Test
     void admissionYearMismatchIsReportedOnTheRow() throws Exception {
-        byte[] workbook = roster(validRow("99100000001", "2031"));
+        byte[] workbook = roster(validRow("9910000000001", "2031"));
 
         mockMvc.perform(multipart("/api/import-batches/preview")
                         .file(file(workbook))
@@ -132,7 +132,7 @@ class StudentImportEndpointTest {
     @Test
     void majorMustBelongToTheCollegeInTheRoster() throws Exception {
         byte[] workbook = roster(new Object[]{
-                "99100000001", ROW_PASSWORD, "张三", "男", "汉族", "浙江省杭州市", "共青团员",
+                "9910000000001", ROW_PASSWORD, "张三", "男", "汉族", "浙江省杭州市", "共青团员",
                 "信息与软件工程", "ISE", "交通运输", "TR", 2031, LocalDate.of(2026, 6, 30)
         });
 
@@ -148,8 +148,8 @@ class StudentImportEndpointTest {
     @Test
     void duplicateStudentNoInsideTheFileIsRejected() throws Exception {
         byte[] workbook = roster(
-                validRow("99100000001", "2031"),
-                validRow("99100000001", "2031")
+                validRow("9910000000001", "2031"),
+                validRow("9910000000001", "2031")
         );
 
         mockMvc.perform(multipart("/api/import-batches/preview")
@@ -164,8 +164,8 @@ class StudentImportEndpointTest {
     @Test
     void confirmWritesAccountsProfilesAndOneBatch() throws Exception {
         byte[] workbook = roster(
-                validRow("99100000001", "2031"),
-                validRow("99100000002", "2031")
+                validRow("9910000000001", "2031"),
+                validRow("9910000000002", "2031")
         );
 
         mockMvc.perform(multipart("/api/import-batches/confirm")
@@ -185,18 +185,18 @@ class StudentImportEndpointTest {
                 Integer.class
         ), "整批导入的档案必须带批次标识");
 
-        MockHttpSession studentSession = login("99100000001", ROW_PASSWORD);
+        MockHttpSession studentSession = login("9910000000001", ROW_PASSWORD);
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .get("/api/me/profile").session(studentSession))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.studentNo").value("99100000001"));
+                .andExpect(jsonPath("$.data.studentNo").value("9910000000001"));
     }
 
     @Test
     void confirmRejectsTheWholeBatchWhenOneRowIsInvalid() throws Exception {
         byte[] workbook = roster(
-                validRow("99100000001", "2031"),
-                new Object[]{"99100000002", "weakpass", "李四", "男", "汉族", "江苏省南京市", "群众",
+                validRow("9910000000001", "2031"),
+                new Object[]{"9910000000002", "weakpass", "李四", "男", "汉族", "江苏省南京市", "群众",
                         "信息与软件工程", "ISE", "计算机科学与技术", "CS", 2031, LocalDate.of(2026, 6, 30)}
         );
 
@@ -215,7 +215,7 @@ class StudentImportEndpointTest {
 
     @Test
     void secondImportForTheSameYearIsRejected() throws Exception {
-        byte[] workbook = roster(validRow("99100000001", "2031"));
+        byte[] workbook = roster(validRow("9910000000001", "2031"));
         MockHttpSession session = login(SUPER_LOGIN);
 
         mockMvc.perform(multipart("/api/import-batches/confirm")
@@ -251,7 +251,7 @@ class StudentImportEndpointTest {
 
     @Test
     void collegeAdminCannotImport() throws Exception {
-        byte[] workbook = roster(validRow("99100000001", "2031"));
+        byte[] workbook = roster(validRow("9910000000001", "2031"));
 
         mockMvc.perform(multipart("/api/import-batches/preview")
                         .file(file(workbook))
@@ -265,16 +265,16 @@ class StudentImportEndpointTest {
     @Test
     void midBatchDatabaseFailureRollsBackAccountsProfilesAndBatch() throws Exception {
         byte[] workbook = roster(
-                validRow("99100000001", "2031"),
-                validRow("99100000002", "2031"),
-                validRow("99100000003", "2031")
+                validRow("9910000000001", "2031"),
+                validRow("9910000000002", "2031"),
+                validRow("9910000000003", "2031")
         );
 
         jdbcTemplate.execute("""
                 CREATE TRIGGER trg_handoff_import_fail BEFORE INSERT ON STUDENT_PROFILE
                 FOR EACH ROW
                 BEGIN
-                    IF NEW.student_no = '99100000003' THEN
+                    IF NEW.student_no = '9910000000003' THEN
                         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'simulated write failure';
                     END IF;
                 END
@@ -297,7 +297,7 @@ class StudentImportEndpointTest {
 
     @Test
     void confirmRechecksStudentNoTakenAfterPreview() throws Exception {
-        byte[] workbook = roster(validRow("99100000005", "2031"));
+        byte[] workbook = roster(validRow("9910000000005", "2031"));
         MockHttpSession session = login(SUPER_LOGIN);
 
         mockMvc.perform(multipart("/api/import-batches/preview")
@@ -312,7 +312,7 @@ class StudentImportEndpointTest {
                 INSERT INTO SYS_USER (login_no, password_hash, role, college_id, enabled)
                 VALUES (?, 'x', 'STUDENT', NULL, TRUE)
                 """,
-                "99100000005"
+                "9910000000005"
         );
 
         mockMvc.perform(multipart("/api/import-batches/confirm")
@@ -329,7 +329,7 @@ class StudentImportEndpointTest {
 
     @Test
     void concurrentConfirmForTheSameYearOnlySucceedsOnce() throws Exception {
-        byte[] workbook = roster(validRow("99100000011", "2031"));
+        byte[] workbook = roster(validRow("9910000000011", "2031"));
         CurrentUserPrincipal principal =
                 new CurrentUserPrincipal(superUserId, SUPER_LOGIN, "SUPER_ADMIN", null);
 
@@ -455,7 +455,7 @@ class StudentImportEndpointTest {
 
     private int countBatches() {
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM IMPORT_BATCH",
+                "SELECT COUNT(*) FROM IMPORT_BATCH WHERE admission_year IN (2031, 2032)",
                 Integer.class
         );
         return count == null ? 0 : count;

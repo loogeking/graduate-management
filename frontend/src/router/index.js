@@ -5,6 +5,7 @@ import LoginView from '../views/LoginView.vue'
 import AdminAccountView from '../views/AdminAccountView.vue'
 import CatalogView from '../views/CatalogView.vue'
 import StudentProfileListView from '../views/StudentProfileListView.vue'
+import StudentProfileFormView from '../views/StudentProfileFormView.vue'
 import StudentImportView from '../views/StudentImportView.vue'
 import MyProfileView from '../views/MyProfileView.vue'
 
@@ -39,6 +40,18 @@ const router = createRouter({
       path: '/students',
       name: 'students',
       component: StudentProfileListView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/students/new',
+      name: 'student-create',
+      component: StudentProfileFormView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/students/:id/edit',
+      name: 'student-edit',
+      component: StudentProfileFormView,
       meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
     },
     {

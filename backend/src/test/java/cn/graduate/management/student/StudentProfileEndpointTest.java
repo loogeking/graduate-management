@@ -34,7 +34,7 @@ class StudentProfileEndpointTest {
     private static final String SUPER_LOGIN = "handoff-prof-super";
     private static final String ADMIN_A_LOGIN = "handoff-prof-a";
     private static final String ADMIN_B_LOGIN = "handoff-prof-b";
-    private static final String STUDENT_NO = "99000000001";
+    private static final String STUDENT_NO = "9900000000001";
     private static final String STUDENT_PASSWORD = "Init1234!";
     private static final String COLLEGE_A = "HANDOFF-PROF-A";
     private static final String COLLEGE_B = "HANDOFF-PROF-B";
