@@ -1,50 +1,64 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { ApiError, createAdminUser, getColleges } from '../api/client'
+import { useRouter } from 'vue-router'
+import { ApiError } from '../api/client'
+import { deleteAdmin, listAdmins } from '../api/adminUser'
 
-const colleges = ref([])
-const loadingColleges = ref(true)
-const submitting = ref(false)
-const loginNo = ref('')
-const password = ref('')
-const collegeId = ref('')
+const router = useRouter()
+
+const admins = ref([])
+const loading = ref(true)
+const busy = ref(false)
+const includeDisabled = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 
-async function loadColleges() {
-  loadingColleges.value = true
+async function load() {
+  loading.value = true
+  errorMessage.value = ''
   try {
-    colleges.value = await getColleges()
+    admins.value = await listAdmins({ includeDisabled: includeDisabled.value })
   } catch (error) {
-    errorMessage.value = error instanceof ApiError ? error.message : '学院列表加载失败。'
+    errorMessage.value = error instanceof ApiError ? error.message : '管理员列表加载失败。'
   } finally {
-    loadingColleges.value = false
+    loading.value = false
   }
 }
 
-async function submitAccount() {
-  submitting.value = true
+function createAdmin() {
+  router.push({ name: 'admin-create' })
+}
+
+function editAdmin(admin) {
+  router.push({ name: 'admin-edit', params: { id: admin.id } })
+}
+
+async function removeAdmin(admin) {
+  const confirmed = window.confirm(
+    `确定删除管理员「${admin.loginNo}」吗？该账号将无法登录，如果它创建过导入批次，系统会拒绝删除。`,
+  )
+  if (!confirmed) {
+    return
+  }
+  busy.value = true
   errorMessage.value = ''
   successMessage.value = ''
-
   try {
-    const account = await createAdminUser({
-      loginNo: loginNo.value.trim(),
-      password: password.value,
-      collegeId: Number(collegeId.value),
-    })
-    successMessage.value = `管理员 ${account.loginNo} 已创建。`
-    loginNo.value = ''
-    password.value = ''
-    collegeId.value = ''
+    await deleteAdmin(admin.id)
+    successMessage.value = `管理员「${admin.loginNo}」已删除。`
+    await load()
   } catch (error) {
-    errorMessage.value = error instanceof ApiError ? error.message : '创建账号失败，请重试。'
+    errorMessage.value = error instanceof ApiError ? error.message : '删除管理员失败。'
   } finally {
-    submitting.value = false
+    busy.value = false
   }
 }
 
-onMounted(loadColleges)
+function onToggleDisabled() {
+  load()
+}
+
+onMounted(load)
 </script>
 
 <template>
@@ -52,37 +66,114 @@ onMounted(loadColleges)
     <section class="page-heading">
       <div>
         <p class="eyebrow">ACCESS MANAGEMENT</p>
-        <h1>创建学院管理员</h1>
+        <h1>管理员账号</h1>
+      </div>
+      <div class="heading-actions">
+        <button class="button button-quiet" type="button" :disabled="loading" @click="load">
+          {{ loading ? '正在加载' : '刷新' }}
+        </button>
+        <button class="button button-primary" type="button" @click="createAdmin">新增管理员</button>
       </div>
     </section>
 
+    <p v-if="errorMessage" class="notice notice-error" role="alert">{{ errorMessage }}</p>
+    <p v-if="successMessage" class="notice notice-success" role="status">{{ successMessage }}</p>
+
     <section class="form-panel">
-      <p class="muted-copy">新账号会绑定到所选学院，并立即启用。</p>
-      <form class="form-stack form-narrow" @submit.prevent="submitAccount">
-        <label class="field">
-          <span>管理员编号</span>
-          <input v-model="loginNo" autocomplete="off" maxlength="64" required>
+      <div class="section-title">
+        <h2>学院管理员</h2>
+        <label class="deleted-toggle">
+          <input v-model="includeDisabled" type="checkbox" @change="onToggleDisabled">
+          <span>显示已停用</span>
         </label>
-        <label class="field">
-          <span>初始密码</span>
-          <input v-model="password" autocomplete="new-password" minlength="8" maxlength="128" required type="password">
-          <small>至少 8 个字符</small>
-        </label>
-        <label class="field">
-          <span>负责学院</span>
-          <select v-model="collegeId" :disabled="loadingColleges || colleges.length === 0" required>
-            <option value="" disabled>{{ loadingColleges ? '正在加载学院' : '请选择学院' }}</option>
-            <option v-for="college in colleges" :key="college.id" :value="String(college.id)">
-              {{ college.collegeName }}
-            </option>
-          </select>
-        </label>
-        <p v-if="errorMessage" class="notice notice-error" role="alert">{{ errorMessage }}</p>
-        <p v-if="successMessage" class="notice notice-success" role="status">{{ successMessage }}</p>
-        <button class="button button-primary" type="submit" :disabled="submitting || loadingColleges || colleges.length === 0">
-          {{ submitting ? '正在创建' : '创建管理员' }}
-        </button>
-      </form>
+      </div>
+
+      <table v-if="admins.length" class="admin-table">
+        <thead>
+          <tr>
+            <th>管理员编号</th><th>负责学院</th><th>状态</th><th>创建时间</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="admin in admins" :key="admin.id" :class="{ 'row-disabled': !admin.enabled }">
+            <td>{{ admin.loginNo }}</td>
+            <td>{{ admin.collegeName || '—' }}</td>
+            <td>
+              <span class="state-pill" :class="admin.enabled ? 'state-enabled' : 'state-disabled'">
+                {{ admin.enabled ? '启用' : '停用' }}
+              </span>
+            </td>
+            <td>{{ (admin.createdAt || '').replace('T', ' ').slice(0, 16) }}</td>
+            <td class="row-actions">
+              <button class="text-button" type="button" :disabled="busy" @click="editAdmin(admin)">编辑</button>
+              <button class="text-button" type="button" :disabled="busy" @click="removeAdmin(admin)">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else-if="loading" class="empty-state">正在加载管理员…</p>
+      <p v-else class="empty-state">还没有学院管理员，点击右上角「新增管理员」创建。</p>
+
+      <p class="muted-copy admin-tip">
+        超级管理员账号不在本列表中维护；学院管理员只能维护本学院数据，账号本身由超级管理员统一管理。
+      </p>
     </section>
   </main>
 </template>
+
+<style scoped>
+.heading-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.deleted-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #5f6a61;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 10px;
+  border-bottom: 1px solid #edf0ea;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-table th {
+  color: #6f7a71;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.row-disabled {
+  color: #98a099;
+}
+
+.row-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.admin-tip {
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .admin-table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+</style>

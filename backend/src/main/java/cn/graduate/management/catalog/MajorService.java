@@ -1,6 +1,7 @@
 package cn.graduate.management.catalog;
 
 import cn.graduate.management.common.BusinessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -54,16 +55,25 @@ public class MajorService {
         if (!isEnabledCollege(collegeId)) {
             throw validationError("专业必须关联有效且启用的学院");
         }
-        jdbcTemplate.update(
-                """
-                INSERT INTO MAJOR (major_code, major_name, college_id, enabled)
-                VALUES (?, ?, ?, TRUE)
-                """,
-                majorCode.strip(),
-                majorName.strip(),
-                collegeId
-        );
-        return findByCollegeAndCode(collegeId, majorCode.strip());
+        String code = majorCode.strip();
+        String name = majorName.strip();
+        requireUniqueMajorCode(collegeId, code, null);
+        requireUniqueMajorName(name, null);
+
+        try {
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO MAJOR (major_code, major_name, college_id, enabled)
+                    VALUES (?, ?, ?, TRUE)
+                    """,
+                    code,
+                    name,
+                    collegeId
+            );
+        } catch (DataIntegrityViolationException exception) {
+            throw conflict("专业编号或名称与现有记录重复，请换一个");
+        }
+        return findByCollegeAndCode(collegeId, code);
     }
 
     @Transactional
@@ -84,14 +94,89 @@ public class MajorService {
                 ? current.enabled()
                 : request.enabled();
 
-        jdbcTemplate.update(
-                "UPDATE MAJOR SET major_code = ?, major_name = ?, enabled = ? WHERE id = ?",
+        if (!majorCode.equals(current.majorCode())) {
+            requireUniqueMajorCode(current.collegeId(), majorCode, id);
+        }
+        if (!majorName.equals(current.majorName())) {
+            requireUniqueMajorName(majorName, id);
+        }
+
+        try {
+            jdbcTemplate.update(
+                    "UPDATE MAJOR SET major_code = ?, major_name = ?, enabled = ? WHERE id = ?",
+                    majorCode,
+                    majorName,
+                    enabled,
+                    id
+            );
+        } catch (DataIntegrityViolationException exception) {
+            throw conflict("专业编号或名称与现有记录重复，请换一个");
+        }
+        return findById(id);
+    }
+
+    private void requireUniqueMajorCode(Long collegeId, String majorCode, Long excludeId) {
+        Long excluded = excludeId == null ? -1L : excludeId;
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM MAJOR WHERE major_code = ? AND id <> ?)",
+                Boolean.class,
                 majorCode,
+                excluded
+        );
+        if (Boolean.TRUE.equals(exists)) {
+            throw conflict("专业编号「" + majorCode + "」已被使用（其他学院也不能重复），请换一个编号");
+        }
+    }
+
+    private void requireUniqueMajorName(String majorName, Long excludeId) {
+        Long excluded = excludeId == null ? -1L : excludeId;
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM MAJOR WHERE major_name = ? AND id <> ?)",
+                Boolean.class,
                 majorName,
-                enabled,
+                excluded
+        );
+        if (Boolean.TRUE.equals(exists)) {
+            throw conflict("专业名称「" + majorName + "」已被使用（其他学院也不能重复），请换一个名称");
+        }
+    }
+
+    private BusinessException conflict(String message) {
+        return new BusinessException(HttpStatus.CONFLICT, "STATE_CONFLICT", message);
+    }
+
+    /**
+     * 管理员查看单个专业，供编辑页回填。
+     */
+    public MajorData findOne(Long id) {
+        return findById(id);
+    }
+
+    /**
+     * 删除专业。仍有学生档案引用时拒绝删除，提示改为停用。
+     */
+    @Transactional
+    public void delete(Long id) {
+        findById(id);
+
+        Integer studentCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM STUDENT_PROFILE WHERE major_id = ?",
+                Integer.class,
                 id
         );
-        return findById(id);
+        if (studentCount != null && studentCount > 0) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "STATE_CONFLICT",
+                    "该专业下还有 " + studentCount + " 份学生档案，不能删除，请改为停用专业"
+            );
+        }
+
+        try {
+            jdbcTemplate.update("DELETE FROM MAJOR WHERE id = ?", id);
+        } catch (DataIntegrityViolationException exception) {
+            throw conflict("该专业仍被其他数据引用，无法删除，请改为停用专业");
+        }
     }
 
     private boolean isEnabledCollege(Long collegeId) {

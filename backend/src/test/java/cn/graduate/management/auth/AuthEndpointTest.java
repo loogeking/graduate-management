@@ -136,7 +136,7 @@ class AuthEndpointTest {
                             """))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
-                .andExpect(jsonPath("$.message").value("认证失败或登录状态已失效"));
+                .andExpect(jsonPath("$.message").value("账号或密码错误"));
     }
     @Test
     void disabledAccountCannotLogin() throws Exception {

@@ -3,7 +3,14 @@ import { refreshCurrentUser, currentUser } from '../auth/session'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import AdminAccountView from '../views/AdminAccountView.vue'
+import AdminFormView from '../views/AdminFormView.vue'
 import CatalogView from '../views/CatalogView.vue'
+import CollegeFormView from '../views/CollegeFormView.vue'
+import MajorFormView from '../views/MajorFormView.vue'
+import StudentProfileListView from '../views/StudentProfileListView.vue'
+import StudentProfileFormView from '../views/StudentProfileFormView.vue'
+import StudentImportView from '../views/StudentImportView.vue'
+import MyProfileView from '../views/MyProfileView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -27,10 +34,82 @@ const router = createRouter({
       meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
     },
     {
+      path: '/admin/accounts/new',
+      name: 'admin-create',
+      component: AdminFormView,
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
+      path: '/admin/accounts/:id/edit',
+      name: 'admin-edit',
+      component: AdminFormView,
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
       path: '/catalog',
       name: 'catalog',
       component: CatalogView,
       meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/catalog/colleges/new',
+      name: 'college-create',
+      component: CollegeFormView,
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
+      path: '/catalog/colleges/:id/edit',
+      name: 'college-edit',
+      component: CollegeFormView,
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
+      path: '/catalog/majors/new',
+      name: 'major-create',
+      component: MajorFormView,
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
+      path: '/catalog/majors/:id/edit',
+      name: 'major-edit',
+      component: MajorFormView,
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
+      path: '/students',
+      name: 'students',
+      component: StudentProfileListView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/students/new',
+      name: 'student-create',
+      component: StudentProfileFormView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/students/:id/edit',
+      name: 'student-edit',
+      component: StudentProfileFormView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/students/:id',
+      name: 'student-view',
+      component: StudentProfileFormView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/students/import',
+      name: 'student-import',
+      component: StudentImportView,
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
+      path: '/me/profile',
+      name: 'my-profile',
+      component: MyProfileView,
+      meta: { requiresAuth: true, roles: ['STUDENT'] },
     },
     {
       path: '/:pathMatch(.*)*',

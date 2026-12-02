@@ -5,7 +5,10 @@
       <nav v-if="currentUser" class="main-nav" aria-label="主导航">
         <RouterLink to="/">运行状态</RouterLink>
         <RouterLink v-if="isAdmin" to="/catalog">学院与专业</RouterLink>
+        <RouterLink v-if="isAdmin" to="/students">学生档案</RouterLink>
+        <RouterLink v-if="isSuperAdmin" to="/students/import">名册导入</RouterLink>
         <RouterLink v-if="isSuperAdmin" to="/admin/accounts">管理员账号</RouterLink>
+        <RouterLink v-if="isStudent" to="/me/profile">我的档案</RouterLink>
       </nav>
       <div v-if="currentUser" class="account-menu">
         <span>{{ currentUser.loginNo }} · {{ roleLabel }}</span>
@@ -28,6 +31,7 @@ const router = useRouter()
 const signingOut = ref(false)
 const isAdmin = computed(() => ['ADMIN', 'SUPER_ADMIN'].includes(currentUser.value?.role))
 const isSuperAdmin = computed(() => currentUser.value?.role === 'SUPER_ADMIN')
+const isStudent = computed(() => currentUser.value?.role === 'STUDENT')
 const roleLabel = computed(() => ({
   STUDENT: '学生',
   ADMIN: '学院管理员',

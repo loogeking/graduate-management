@@ -31,6 +31,7 @@ public class AccountService {
             Long collegeId
     ) {
         validateAccountInput(loginNo, rawPassword);
+        String normalizedLoginNo = loginNo.strip();
         if (rawPassword.length() < 8) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
@@ -50,7 +51,31 @@ public class AccountService {
                     "请选择有效且启用的学院"
             );
         }
-        return insertAccount(loginNo.strip(), rawPassword, "ADMIN", collegeId);
+        if (loginNoExists(normalizedLoginNo)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "STATE_CONFLICT",
+                    "管理员编号「" + normalizedLoginNo + "」已存在，请换一个编号"
+            );
+        }
+        try {
+            return insertAccount(normalizedLoginNo, rawPassword, "ADMIN", collegeId);
+        } catch (org.springframework.dao.DuplicateKeyException exception) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "STATE_CONFLICT",
+                    "管理员编号「" + normalizedLoginNo + "」已存在，请换一个编号"
+            );
+        }
+    }
+
+    private boolean loginNoExists(String loginNo) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM SYS_USER WHERE login_no = ?)",
+                Boolean.class,
+                loginNo
+        );
+        return Boolean.TRUE.equals(exists);
     }
 
     @Transactional

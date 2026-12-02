@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS IMPORT_BATCH (
+                                            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                                            admission_year INT NOT NULL,
+                                            status VARCHAR(20) NOT NULL DEFAULT 'SUCCEEDED',
+    file_name VARCHAR(255) NOT NULL,
+    total_rows INT NOT NULL,
+    created_by BIGINT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_import_batch_year UNIQUE (admission_year),
+    CONSTRAINT ck_import_batch_status CHECK (status IN ('SUCCEEDED')),
+    CONSTRAINT fk_import_batch_user FOREIGN KEY (created_by) REFERENCES SYS_USER (id)
+    ) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS STUDENT_PROFILE (
+                                               id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                                               student_no VARCHAR(64) NOT NULL,
+    student_name VARCHAR(100) NOT NULL,
+    gender VARCHAR(20) NOT NULL,
+    ethnicity VARCHAR(50) NOT NULL,
+    native_place VARCHAR(100) NOT NULL,
+    political_status VARCHAR(50) NOT NULL,
+    college_id BIGINT NOT NULL,
+    major_id BIGINT NOT NULL,
+    admission_year INT NOT NULL,
+    graduation_date DATE NOT NULL,
+    user_id BIGINT NOT NULL,
+    import_batch_id BIGINT NULL,
+    deleted_at DATETIME NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT uq_student_profile_no UNIQUE (student_no),
+    CONSTRAINT uq_student_profile_user UNIQUE (user_id),
+    CONSTRAINT fk_student_profile_college FOREIGN KEY (college_id) REFERENCES COLLEGE (id),
+    CONSTRAINT fk_student_profile_major FOREIGN KEY (major_id) REFERENCES MAJOR (id),
+    CONSTRAINT fk_student_profile_user FOREIGN KEY (user_id) REFERENCES SYS_USER (id),
+    CONSTRAINT fk_student_profile_batch FOREIGN KEY (import_batch_id) REFERENCES IMPORT_BATCH (id),
+    INDEX idx_student_profile_college (college_id),
+    INDEX idx_student_profile_major (major_id),
+    INDEX idx_student_profile_year (admission_year),
+    INDEX idx_student_profile_deleted (deleted_at)
+    ) ENGINE = InnoDB;
