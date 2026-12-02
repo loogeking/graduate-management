@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +48,26 @@ public class CollegeController {
         return new ApiResponse<>("OK", "查询成功", collegeService.list(includeDisabled));
     }
 
+    @GetMapping("/{id}")
+    public ApiResponse<CollegeService.CollegeData> detail(@PathVariable Long id) {
+        return new ApiResponse<>("OK", "查询成功", collegeService.findOne(id));
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id, Authentication authentication) {
+        CurrentUserPrincipal currentUser =
+                (CurrentUserPrincipal) authentication.getPrincipal();
+        if (!"SUPER_ADMIN".equals(currentUser.role())) {
+            throw new cn.graduate.management.common.BusinessException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "FORBIDDEN",
+                    "只有超级管理员可以删除学院"
+            );
+        }
+        collegeService.delete(id);
+        return new ApiResponse<>("OK", "学院已删除", null);
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<CollegeService.CollegeData>> create(
             @Valid @RequestBody CreateCollegeRequest request
@@ -68,20 +89,28 @@ public class CollegeController {
     }
 
     public record CreateCollegeRequest(
-            @NotBlank
-            @Size(max = 32)
-            @Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9_-]*$")
+            @NotBlank(message = "学院编号不能为空")
+            @Size(max = 32, message = "学院编号不能超过 32 个字符")
+            @Pattern(
+                    regexp = "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                    message = "学院编号只能以字母或数字开头，由字母、数字、下划线、连字符组成"
+            )
             String collegeCode,
-            @NotBlank @Size(max = 100) String collegeName
+            @NotBlank(message = "学院名称不能为空")
+            @Size(max = 100, message = "学院名称不能超过 100 个字符")
+            String collegeName
     ) {
     }
 
     public record PatchCollegeRequest(
-            @Size(max = 32)
-            @Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9_-]*$")
+            @Size(max = 32, message = "学院编号不能超过 32 个字符")
+            @Pattern(
+                    regexp = "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                    message = "学院编号只能以字母或数字开头，由字母、数字、下划线、连字符组成"
+            )
             String collegeCode,
-            @Size(max = 100)
-            @Pattern(regexp = ".*\\S.*")
+            @Size(max = 100, message = "学院名称不能超过 100 个字符")
+            @Pattern(regexp = ".*\\S.*", message = "学院名称不能只有空格")
             String collegeName,
             Boolean enabled
     ) {

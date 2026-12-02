@@ -89,13 +89,14 @@ class CollegeMajorEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "majorCode": "CS",
-                                  "majorName": "软件工程",
+                                  "majorCode": "HANDOFF-CS",
+                                  "majorName": "交接测试软件工程",
                                   "collegeId": %d
                                 }
                                 """.formatted(createdCollegeId)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.collegeId").value(createdCollegeId));
+                .andExpect(jsonPath("$.data.collegeId").value(createdCollegeId))
+                .andExpect(jsonPath("$.data.majorCode").value("HANDOFF-CS"));
     }
 
     @Test

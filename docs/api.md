@@ -60,6 +60,48 @@
 
 成功时响应 `data` 包含 `id`、`loginNo`、`role` 和 `collegeId`。此接口只创建 `ADMIN`，请求不能将新账号提升为超级管理员。登录编号最多 64 个字符，密码为 8 至 128 个字符，必须绑定启用中的学院。
 
+### 列表
+
+`GET /api/admin/users` 仅 `SUPER_ADMIN` 可用，只返回 `role = ADMIN` 的账号，不含超级管理员与学生。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `collegeId` | long | 无 | 按负责学院筛选 |
+| `includeDisabled` | bool | false | 是否包含已停用账号 |
+
+每项 `data` 包含 `id`、`loginNo`、`role`、`collegeId`、`collegeName`、`enabled`、`createdAt`。
+
+### 详情
+
+`GET /api/admin/users/{id}` 仅 `SUPER_ADMIN` 可用。目标不是学院管理员时返回 404。
+
+### 修改
+
+`PATCH /api/admin/users/{id}` 仅 `SUPER_ADMIN` 可用，至少提供一个字段：
+
+```json
+{
+  "collegeId": 2,
+  "enabled": false,
+  "password": "新密码至少八位"
+}
+```
+
+- `collegeId` 必须是启用中的学院
+- `enabled=false` 停用后该账号无法登录，已建立会话会在下次请求被拒绝
+- `password` 用于重置密码，留空表示不修改，长度 8 至 128
+- **登录编号不可修改**
+
+### 删除
+
+`DELETE /api/admin/users/{id}` 仅 `SUPER_ADMIN` 可用。
+
+- 该管理员创建过导入批次时返回 409，提示改为停用
+- 无引用时物理删除账号
+- 超级管理员账号不在可删除范围内，请求会返回 404
+
+> 日常停用请用 `PATCH` 把 `enabled` 改为 `false`。
+
 ## 学院
 
 ### 查询
@@ -102,6 +144,23 @@
 
 学院编号最多 32 个字符，只能以英文字母或数字开头，并由英文字母、数字、下划线和连字符组成。学院编号和名称均唯一。停用学院仍保留关联记录，但默认查询会隐藏该学院。
 
+编号或名称与现有学院重复时返回 409 `STATE_CONFLICT`，`message` 会指明是编号还是名称重复，例如「学院编号「ISE」已被使用，请换一个编号」。
+
+### 详情
+
+`GET /api/colleges/{id}` 需要 `ADMIN` 或 `SUPER_ADMIN`，返回单个学院，供编辑页回填。不存在时返回 404。
+
+### 删除
+
+`DELETE /api/colleges/{id}` 仅 `SUPER_ADMIN` 可用。
+
+- 学院下仍有专业时返回 409 `STATE_CONFLICT`，提示先删除专业或改为停用
+- 学院下仍有学生档案时同样返回 409，提示改为停用
+- 学院下仍绑定管理员账号时返回 409，提示先调整这些账号的学院
+- 只有完全没被引用的学院才会被物理删除，成功返回 `{"code":"OK","message":"学院已删除"}`
+
+> 日常隐藏一个学院请用 `PATCH` 把 `enabled` 改为 `false`，不要删除。
+
 ## 专业
 
 ### 查询
@@ -124,11 +183,218 @@
 }
 ```
 
-专业必须属于启用学院。同一学院内专业编号和名称分别唯一。
+专业必须属于启用学院。**专业编号与专业名称全局唯一**，不同学院也不能使用相同编号或名称。重复时返回 409，`message` 指明是编号还是名称重复。
 
 ### 修改
 
 `PATCH /api/majors/{id}` 仅 `SUPER_ADMIN` 可用。可以提交 `majorCode`、`majorName` 或 `enabled` 中的一个或多个字段，至少需要一个字段。
+
+专业的所属学院创建后不可修改。
+
+### 详情
+
+`GET /api/majors/{id}` 需要 `ADMIN` 或 `SUPER_ADMIN`，返回单个专业，供编辑页回填。不存在时返回 404。
+
+### 删除
+
+`DELETE /api/majors/{id}` 仅 `SUPER_ADMIN` 可用。
+
+- 该专业下仍有学生档案时返回 409 `STATE_CONFLICT`，提示改为停用
+- 无引用时物理删除，成功返回 `{"code":"OK","message":"专业已删除"}`
+
+> 日常隐藏一个专业请用 `PATCH` 把 `enabled` 改为 `false`。
+
+## 学生档案
+
+档案与学生账号一对一。学院管理员可以**读取全校**档案，写操作仅限本人所属学院；超级管理员可读写全校。
+
+### 列表
+
+`GET /api/admin/student-profiles` 需要 `ADMIN` 或 `SUPER_ADMIN`。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `page` | int | 1 | 页码，从 1 开始 |
+| `pageSize` | int | 20 | 每页条数，超过 100 按 100 处理 |
+| `collegeId` | long | 无 | 按学院筛选 |
+| `majorId` | long | 无 | 按专业筛选 |
+| `admissionYear` | int | 无 | 按入学届筛选 |
+| `keyword` | string | 无 | 学号或姓名模糊匹配 |
+| `includeDeleted` | bool | false | 仅 `SUPER_ADMIN` 可用 |
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 150,
+    "items": [
+      {
+        "id": 1,
+        "studentNo": "2021001010101",
+        "studentName": "孙婧",
+        "gender": "女",
+        "ethnicity": "汉族",
+        "nativePlace": "江西省鹰潭市",
+        "politicalStatus": "共青团员",
+        "collegeId": 1,
+        "collegeName": "信息与软件工程",
+        "majorId": 1,
+        "majorName": "计算机科学与技术",
+        "admissionYear": 2021,
+        "graduationDate": "2025-06-30",
+        "importBatchId": 1,
+        "deletedAt": null,
+        "accountEnabled": true
+      }
+    ]
+  }
+}
+```
+
+### 单条详情
+
+`GET /api/admin/student-profiles/{id}` 需要 `ADMIN` 或 `SUPER_ADMIN`，供编辑页回填使用。
+
+`data` 结构与列表中的单条一致。档案不存在或已逻辑删除时返回 404 `RESOURCE_NOT_FOUND`。
+
+### 新增（单条补录）
+
+`POST /api/admin/student-profiles` 需要 `ADMIN` 或 `SUPER_ADMIN`，成功返回 HTTP 201。
+
+```json
+{
+  "studentNo": "2021001010101",
+  "studentName": "孙婧",
+  "gender": "女",
+  "ethnicity": "汉族",
+  "nativePlace": "江西省鹰潭市",
+  "politicalStatus": "共青团员",
+  "collegeId": 1,
+  "majorId": 1,
+  "admissionYear": 2021,
+  "graduationDate": "2025-06-30",
+  "initialPassword": "Campus@2021001"
+}
+```
+
+成功时 `data` 为 `{ "id": 1, "studentNo": "2021001010101", "userId": 10 }`。
+
+规则：
+
+- 学号为 **13 位数字**，按字符串存储以保留前导零
+- 姓名只允许**汉字**，少数民族姓名可用「·」分隔（如 `阿依古丽·买买提`），长度 2 至 20 个字符
+- `gender` 只能是 `男` 或 `女`
+- `politicalStatus` 取值：`群众`、`共青团员`、`中共预备党员`、`中共党员`、`民主党派`、`无党派人士`
+- `ethnicity` 必须是国家标准的 56 个民族名称之一（如 `汉族`、`回族`）
+- `nativePlace` 必须以标准省份名开头，形如 `江西省鹰潭市`；直辖市可只写省名（`上海市`）。页面使用省 → 市两级级联选择
+- 初始密码 8 至 20 个字符，且大写字母、小写字母、数字、符号四类中至少含三类
+- 学院与专业必须存在且启用，专业必须属于所选学院
+- 学生账号与档案在**同一事务**内创建，账号角色为 `STUDENT`，`college_id` 为空
+- 补录档案的 `importBatchId` 为空，不占用入学届批次
+- 学号对应的档案若已被**逻辑删除**，再次提交会**复活原记录**：清空 `deletedAt`、恢复账号、重置密码并覆盖本次字段，不会报冲突
+- 学号仍在正常使用（未删除）时返回 409 `STATE_CONFLICT`
+
+### 修改
+
+`PATCH /api/admin/student-profiles/{id}` 需要 `ADMIN`（本学院）或 `SUPER_ADMIN`。
+
+可提交字段：`studentName`、`gender`、`ethnicity`、`nativePlace`、`politicalStatus`、`collegeId`、`majorId`、`admissionYear`、`graduationDate`，至少一个，否则返回 400。
+
+- **学号不可修改**，请求中传入也会被忽略
+- 修改学院时同时校验新学院的写入权限，并保证专业属于最终学院
+- 已删除的档案返回 404
+
+### 逻辑删除
+
+`DELETE /api/admin/student-profiles/{id}` 需要 `ADMIN`（本学院）或 `SUPER_ADMIN`。
+
+- 写入 `deletedAt`，并把对应学生账号置为停用，两步在同一事务内
+- 删除后常规列表、`/api/me/profile` 均不再返回该档案，该学生的会话会被 `ActiveAccountFilter` 拒绝
+- 已删除的档案再次删除返回 409 `STATE_CONFLICT`
+
+### 本人档案
+
+`GET /api/me/profile` 需要 `STUDENT`，只按登录身份定位，不接受任何请求参数指定学生。
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "id": 1,
+    "studentNo": "2021001010101",
+    "studentName": "孙婧",
+    "gender": "女",
+    "ethnicity": "汉族",
+    "nativePlace": "江西省鹰潭市",
+    "politicalStatus": "共青团员",
+    "collegeName": "信息与软件工程",
+    "majorName": "计算机科学与技术",
+    "admissionYear": 2021,
+    "graduationDate": "2025-06-30"
+  }
+}
+```
+
+本接口只提供数据。是否已到毕业日期、能否提交去向，由去向模块判断。档案不存在或已删除返回 404 `RESOURCE_NOT_FOUND`。
+
+## 名册导入
+
+仅 `SUPER_ADMIN` 可用，请求为 `multipart/form-data`，字段为 `file` 与 `admissionYear`。列定义与编号对照见 [名册模板说明](roster-template.md)。
+
+### 预览
+
+`POST /api/import-batches/preview`
+
+**不写库**，只做完整校验。全部通过时返回 HTTP 200：
+
+```json
+{
+  "code": "OK",
+  "message": "预览成功",
+  "data": { "totalRows": 150, "validRows": 150, "errors": [] }
+}
+```
+
+存在错误时返回 HTTP 400，`data` 结构与上相同，`errors` 每项为 `{row, field, message}`：
+
+```json
+{
+  "code": "VALIDATION_FAILED",
+  "message": "名册校验失败，请修正错误后重新上传",
+  "data": {
+    "totalRows": 150,
+    "validRows": 149,
+    "errors": [
+      { "row": 4, "field": "毕业日期", "message": "毕业日期格式应为 yyyy-MM-dd" }
+    ]
+  }
+}
+```
+
+`row` 是 Excel 中可见的行号，表头为第 1 行。同一行可能有多个错误。该入学届已成功导入时返回 409 `STATE_CONFLICT`。
+
+### 确认导入
+
+`POST /api/import-batches/confirm`
+
+- 会重新读取文件并**完整校验一次**，预览之后数据发生变化（例如学号被占用）同样会被拦截
+- 校验通过后，在**同一个事务**内依次写入成功批次、学生账号与学生档案
+- 任意一行写入失败时整批回滚，账号、档案与批次的新增数量均为 0
+- 同一入学届并发确认时，最多一个请求成功，其余返回 409 `STATE_CONFLICT`
+
+成功返回 HTTP 201：
+
+```json
+{
+  "code": "OK",
+  "message": "名册导入成功",
+  "data": { "batchId": 1, "admissionYear": 2021, "importedCount": 150 }
+}
+```
 
 ## 后端模块接入约定
 
@@ -142,10 +408,18 @@
 
 | HTTP | 错误码 | 含义 |
 | --- | --- | --- |
-| 400 | `VALIDATION_FAILED` | 字段校验失败、请求 JSON 格式错误或请求角色不允许 |
+| 400 | `VALIDATION_FAILED` | 字段校验失败、请求 JSON 格式错误、缺少参数或参数类型不对 |
 | 401 | `AUTHENTICATION_REQUIRED` | 未登录、凭据错误或会话失效 |
 | 403 | `FORBIDDEN` | 当前角色无权执行操作 |
 | 403 | `CSRF_VALIDATION_FAILED` | 缺少有效的 CSRF token，请刷新后重试 |
-| 404 | `RESOURCE_NOT_FOUND` | 指定学院或专业不存在 |
-| 409 | `STATE_CONFLICT` | 唯一编号、名称等与现有数据冲突 |
-| 500 | `INTERNAL_ERROR` | 未预期的服务端错误 |
+| 404 | `RESOURCE_NOT_FOUND` | 指定学院、专业或学生档案不存在、档案已逻辑删除，或请求的接口不存在 |
+| 405 | `METHOD_NOT_ALLOWED` | 该路径不支持所用的 HTTP 方法 |
+| 409 | `STATE_CONFLICT` | 编号/名称/登录编号重复；学号重复建档；同届已成功导入；重复删除；删除被引用数据 |
+| 500 | `INTERNAL_ERROR` | 未预期的服务端错误，同时会在后端日志记录堆栈 |
+
+### 提示文案约定
+
+- 字段校验失败时，`message` 会直接点名是哪个字段、什么原因，例如「请求字段校验失败 —— 学院编号：学院编号不能为空」，`data.errors` 同时保留结构化字段。
+- 违反业务规则时使用具体原因，例如「学院编号「ISE」已被使用，请换一个编号」「该学院下还有 2 个专业，请先删除这些专业，或改为停用学院」。
+- 登录凭据错误统一返回「账号或密码错误」，不区分账号不存在与密码错误，避免泄露账号是否存在。
+- 未预期异常只返回通用文案，同时在后端日志打印完整堆栈，便于按时间定位。

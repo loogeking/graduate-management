@@ -10,9 +10,9 @@ export class ApiError extends Error {
   }
 }
 
-async function fetchJson(path, options = {}) {
+async function fetchJson(path, options = {}, timeoutMs = requestTimeoutMs) {
   const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), requestTimeoutMs)
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs)
 
   try {
     const response = await fetch(path, {
@@ -24,7 +24,10 @@ async function fetchJson(path, options = {}) {
     const payload = await response.json().catch(() => null)
 
     if (!response.ok) {
-      throw new ApiError(payload?.message || '请求失败，请稍后重试。', {
+      const fallback = response.status === 0
+        ? '请求未发出，请检查网络连接'
+        : `请求失败（HTTP ${response.status}），请稍后重试`
+      throw new ApiError(payload?.message || fallback, {
         status: response.status,
         code: payload?.code,
         data: payload?.data,
@@ -63,11 +66,13 @@ async function getCsrfToken() {
   return decodeURIComponent(cookie.slice('XSRF-TOKEN='.length))
 }
 
-async function request(path, { method = 'GET', body } = {}) {
+export async function request(path, { method = 'GET', body, formData, timeoutMs } = {}) {
   const headers = { Accept: 'application/json' }
   const options = { method, headers }
 
-  if (body !== undefined) {
+  if (formData !== undefined) {
+    options.body = formData
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
     options.body = JSON.stringify(body)
   }
@@ -76,7 +81,7 @@ async function request(path, { method = 'GET', body } = {}) {
     headers['X-XSRF-TOKEN'] = await getCsrfToken()
   }
 
-  const response = await fetchJson(path, options)
+  const response = await fetchJson(path, options, timeoutMs)
   if (response.code !== 'OK') {
     throw new ApiError(response.message || '请求未完成。', {
       code: response.code,
