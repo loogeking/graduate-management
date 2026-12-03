@@ -396,6 +396,125 @@
 }
 ```
 
+## 毕业日期资格
+
+对应《开发协作与验收文档》第 4.3 节与验收项 C-01、C-02、C-03：学生只有当前日期大于或等于 `graduation_date` 时才能填报毕业去向。
+
+### 查询本人资格
+
+`GET /api/me/destination-eligibility` 需要 `STUDENT`，只按登录身份定位，不接受任何学生标识参数。
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "studentProfileId": 12,
+    "studentNo": "2022001010101",
+    "studentName": "示例学生",
+    "graduationDate": "2026-06-30",
+    "today": "2026-12-03",
+    "eligible": true,
+    "daysUntilGraduation": 0,
+    "message": "已达到毕业日期，可以填报毕业去向"
+  }
+}
+```
+
+- `eligible` 为 `true` 表示当前日期大于或等于毕业日期；当天和毕业日期之后都可以填报
+- 毕业日期之前 `eligible` 为 `false`，`daysUntilGraduation` 为还需等待的自然日数，`message` 说明尚未达到
+- 学生档案不存在或已逻辑删除返回 404 `RESOURCE_NOT_FOUND`；非学生角色返回 403 `FORBIDDEN`；未登录返回 401
+- 页面据此显示或隐藏去向填报表单；服务端写入操作复用 `GraduationEligibilityService.requireEligible(...)` 再次校验，不能只依赖前端
+
+## 去向表单字段校验
+
+对应验收项 C-04 至 C-07。学生填写「我的去向」表单后可先调用本接口预校验；本接口**不写数据库**，正式提交见下一节。
+
+### 校验字段
+
+`POST /api/me/destination-submissions/validate` 需要 `STUDENT`，只按登录身份定位本人档案。
+
+```json
+{
+  "destinationType": "EMPLOYED",
+  "employerOrSchool": "示例科技公司",
+  "studyMajor": "软件工程",
+  "employmentDate": "2026-07-01",
+  "enrollmentDate": "2026-09-01"
+}
+```
+
+校验通过返回 HTTP 200，`data` 为按类别清理后的字段：
+
+```json
+{
+  "code": "OK",
+  "message": "校验通过",
+  "data": {
+    "destinationType": "EMPLOYED",
+    "employerOrSchool": "示例科技公司",
+    "studyMajor": null,
+    "employmentDate": "2026-07-01",
+    "enrollmentDate": null
+  }
+}
+```
+
+规则：
+
+- 去向类别只能是 `EMPLOYED`、`FURTHER_STUDY`、`UNEMPLOYED`
+- 就业必须填写就业单位；只保留就业日期，升学专业和入学日期被清空
+- 升学必须填写升学院校和升学专业；只保留入学日期，就业日期被清空
+- 未就业不保存单位、院校、专业和日期；从其他类别切换后这些字段会被清空
+- 单位/院校最多 200 个字符，升学专业最多 100 个字符；首尾空格会被去除
+- 校验前会再次检查毕业日期资格，未达到返回 400 `VALIDATION_FAILED`
+- 学生只能校验本人；管理员访问返回 403，未登录返回 401
+- 本接口只做预校验，不产生申请记录；正式提交使用 `POST /api/me/destination-submissions`
+
+## 提交去向申请
+
+对应验收项 C-08。首次提交会生成一条 `PENDING` 申请。
+
+`POST /api/me/destination-submissions` 需要 `STUDENT`，请求体与预校验接口相同。
+
+- 提交前重新执行毕业日期资格与类别字段校验，规则与预校验接口一致
+- 校验通过后在 `DESTINATION_SUBMISSION` 写入一条 `status = PENDING` 的记录
+- 成功返回 HTTP 201，`data` 为新建申请的完整内容
+
+```json
+{
+  "code": "OK",
+  "message": "去向申请已提交，等待审核",
+  "data": {
+    "id": 3,
+    "studentProfileId": 12,
+    "destinationType": "EMPLOYED",
+    "employerOrSchool": "示例科技公司",
+    "studyMajor": null,
+    "employmentDate": "2026-07-01",
+    "enrollmentDate": null,
+    "status": "PENDING",
+    "reviewComment": null,
+    "reviewerId": null,
+    "reviewedAt": null,
+    "createdAt": "2026-12-03T11:40:12",
+    "updatedAt": "2026-12-03T11:40:12"
+  }
+}
+```
+
+- 字段校验失败、未达到毕业日期时返回 400，数据库不新增记录
+- 同一学生已存在 `PENDING` 申请时返回 409 `STATE_CONFLICT`，提示“已有待审核的去向申请，请等待审核结果”
+- 并发提交由数据库唯一约束（`pending_student_id` 生成列）兜底，同一学生最多一条待审核申请
+- 管理员访问返回 403，未登录返回 401
+- 审核通过、退回、当前去向维护与审计在后续任务接入
+
+## 查看本人申请记录
+
+`GET /api/me/destination-submissions` 需要 `STUDENT`，按提交时间倒序返回本人全部申请。
+
+`data` 为数组，元素结构与提交成功时的 `data` 一致，用于页面展示 `待审核 / 已退回 / 已通过` 状态和审核意见。
+
 ## 后端模块接入约定
 
 - 注入 `CurrentUserService`，使用 `requireCurrentUser()` 读取当前 `CurrentUserPrincipal`，其字段为 `id`、`loginNo`、`role` 和 `collegeId`。

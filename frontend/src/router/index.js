@@ -11,6 +11,7 @@ import StudentProfileListView from '../views/StudentProfileListView.vue'
 import StudentProfileFormView from '../views/StudentProfileFormView.vue'
 import StudentImportView from '../views/StudentImportView.vue'
 import MyProfileView from '../views/MyProfileView.vue'
+import MyDestinationView from '../views/MyDestinationView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -109,6 +110,12 @@ const router = createRouter({
       path: '/me/profile',
       name: 'my-profile',
       component: MyProfileView,
+      meta: { requiresAuth: true, roles: ['STUDENT'] },
+    },
+    {
+      path: '/me/destination',
+      name: 'my-destination',
+      component: MyDestinationView,
       meta: { requiresAuth: true, roles: ['STUDENT'] },
     },
     {
