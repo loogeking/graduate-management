@@ -6,6 +6,7 @@
         <RouterLink to="/">运行状态</RouterLink>
         <RouterLink v-if="isAdmin" to="/catalog">学院与专业</RouterLink>
         <RouterLink v-if="isAdmin" to="/students">学生档案</RouterLink>
+        <RouterLink v-if="isAdmin" to="/admin/destination-submissions">去向审核</RouterLink>
         <RouterLink v-if="isSuperAdmin" to="/students/import">名册导入</RouterLink>
         <RouterLink v-if="isSuperAdmin" to="/admin/accounts">管理员账号</RouterLink>
         <RouterLink v-if="isStudent" to="/me/profile">我的档案</RouterLink>

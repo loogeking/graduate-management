@@ -21,6 +21,11 @@ final class DestinationFieldRules {
     static final String FURTHER_STUDY = "FURTHER_STUDY";
     static final String UNEMPLOYED = "UNEMPLOYED";
 
+    static final String ADMIN_CREATE = "ADMIN_CREATE";
+    static final String ADMIN_UPDATE = "ADMIN_UPDATE";
+    static final String ADMIN_DELETE = "ADMIN_DELETE";
+    static final String STUDENT_APPROVED = "STUDENT_APPROVED";
+
     static final List<String> TYPES = List.of(EMPLOYED, FURTHER_STUDY, UNEMPLOYED);
 
     private static final int EMPLOYER_MAX_LENGTH = 200;

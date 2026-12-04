@@ -27,15 +27,18 @@ public class MyDestinationController {
 
     private final DestinationFormService destinationFormService;
     private final DestinationSubmissionService destinationSubmissionService;
+    private final CurrentDestinationService currentDestinationService;
     private final CurrentUserService currentUserService;
 
     public MyDestinationController(
             DestinationFormService destinationFormService,
             DestinationSubmissionService destinationSubmissionService,
+            CurrentDestinationService currentDestinationService,
             CurrentUserService currentUserService
     ) {
         this.destinationFormService = destinationFormService;
         this.destinationSubmissionService = destinationSubmissionService;
+        this.currentDestinationService = currentDestinationService;
         this.currentUserService = currentUserService;
     }
 
@@ -82,6 +85,16 @@ public class MyDestinationController {
                 "OK",
                 "查询成功",
                 destinationSubmissionService.listMine(currentUser)
+        );
+    }
+
+    @GetMapping("/current-destination")
+    public ApiResponse<CurrentDestinationService.CurrentDestinationData> currentDestination() {
+        CurrentUserPrincipal currentUser = currentUserService.requireCurrentUser();
+        return new ApiResponse<>(
+                "OK",
+                "查询成功",
+                currentDestinationService.findActiveForStudent(currentUser)
         );
     }
 

@@ -106,6 +106,10 @@ function viewProfile(item) {
   router.push({ name: 'student-view', params: { id: item.id } })
 }
 
+function manageDestination(item) {
+  router.push({ name: 'student-destination', params: { id: item.id } })
+}
+
 async function remove(item) {
   const confirmed = window.confirm(
     `确定逻辑删除 ${item.studentName}（${item.studentNo}）的档案吗？删除后对应账号会被停用，记录仍保留在库中。`,
@@ -210,6 +214,9 @@ onMounted(async () => {
               </span>
             </td>
             <td class="row-actions">
+              <button class="text-button" type="button" :disabled="Boolean(item.deletedAt)" @click="manageDestination(item)">
+                去向
+              </button>
               <template v-if="canManage(item)">
                 <button class="text-button" type="button" :disabled="Boolean(item.deletedAt)" @click="editProfile(item)">
                   编辑

@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ApiError } from '../api/client'
 import {
   getDestinationEligibility,
+  getMyCurrentDestination,
   listMySubmissions,
   submitDestination,
   validateDestinationForm,
@@ -18,6 +19,7 @@ import {
 const profile = ref(null)
 const eligibility = ref(null)
 const submissions = ref([])
+const currentDestination = ref(null)
 const loading = ref(true)
 const validating = ref(false)
 const submitting = ref(false)
@@ -35,6 +37,9 @@ const form = reactive({
 
 const eligible = computed(() => eligibility.value?.eligible === true)
 const hasPending = computed(() => submissions.value.some((item) => item.status === 'PENDING'))
+const returnedSubmission = computed(
+  () => submissions.value.find((item) => item.status === 'RETURNED') ?? null,
+)
 
 const clientIssue = computed(() => {
   if (!eligible.value) {
@@ -149,14 +154,16 @@ async function load() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const [profileData, eligibilityData, history] = await Promise.all([
+    const [profileData, eligibilityData, history, current] = await Promise.all([
       getMyProfile(),
       getDestinationEligibility(),
       listMySubmissions(),
+      getMyCurrentDestination(),
     ])
     profile.value = profileData
     eligibility.value = eligibilityData
     submissions.value = history
+    currentDestination.value = current
   } catch (error) {
     errorMessage.value = describeError(error, '去向表单加载失败，请稍后重试。')
   } finally {
@@ -217,6 +224,36 @@ async function submit() {
   }
 }
 
+function loadReturnedContent() {
+  const item = returnedSubmission.value
+  if (!item) {
+    return
+  }
+  form.destinationType = item.destinationType
+  form.employerOrSchool = item.employerOrSchool || ''
+  form.studyMajor = item.studyMajor || ''
+  form.employmentDate = item.employmentDate || ''
+  form.enrollmentDate = item.enrollmentDate || ''
+  result.value = null
+  errorMessage.value = ''
+  successMessage.value = '已载入被退回的申请内容，修改后可直接提交。'
+}
+
+function startChange() {
+  const current = currentDestination.value
+  if (!current) {
+    return
+  }
+  form.destinationType = current.destinationType
+  form.employerOrSchool = current.employerOrSchool || ''
+  form.studyMajor = current.studyMajor || ''
+  form.employmentDate = current.employmentDate || ''
+  form.enrollmentDate = current.enrollmentDate || ''
+  result.value = null
+  errorMessage.value = ''
+  successMessage.value = '已载入当前去向，修改后提交将作为变更申请；审核通过前仍使用旧去向。'
+}
+
 onMounted(load)
 </script>
 
@@ -254,9 +291,55 @@ onMounted(load)
 
       <section class="form-panel">
         <div class="section-title">
-          <h2>去向表单</h2>
-          <span>校验通过后可提交为待审核申请</span>
+          <h2>当前有效去向</h2>
+          <span>审核通过后更新</span>
         </div>
+
+        <template v-if="currentDestination">
+          <dl class="service-details">
+            <div><dt>去向类别</dt><dd>{{ destinationTypeLabel(currentDestination.destinationType) }}</dd></div>
+            <div>
+              <dt>{{ currentDestination.destinationType === 'FURTHER_STUDY' ? '升学院校' : '就业单位' }}</dt>
+              <dd>{{ currentDestination.employerOrSchool || '—' }}</dd>
+            </div>
+            <div v-if="currentDestination.studyMajor">
+              <dt>升学专业</dt><dd>{{ currentDestination.studyMajor }}</dd>
+            </div>
+            <div v-if="currentDestination.employmentDate">
+              <dt>就业日期</dt><dd>{{ currentDestination.employmentDate }}</dd>
+            </div>
+            <div v-if="currentDestination.enrollmentDate">
+              <dt>入学日期</dt><dd>{{ currentDestination.enrollmentDate }}</dd>
+            </div>
+            <div><dt>来源申请</dt><dd>#{{ currentDestination.sourceSubmissionId }}</dd></div>
+            <div><dt>最近更新</dt><dd>{{ formatDateTime(currentDestination.updatedAt) }}</dd></div>
+          </dl>
+          <p class="muted-copy hint">
+            {{ hasPending
+              ? '新申请正在审核，当前仍使用以上去向；审核通过后才会替换。'
+              : '新的申请审核通过前，这里继续显示旧的当前去向。' }}
+          </p>
+          <div v-if="!hasPending && eligible" class="current-actions">
+            <button class="button button-quiet" type="button" @click="startChange">
+              申请变更当前去向
+            </button>
+          </div>
+        </template>
+        <p v-else class="empty-state">暂无当前有效去向。审核通过后会自动更新。</p>
+      </section>
+
+      <section class="form-panel">
+        <div class="section-title">
+          <h2>{{ currentDestination ? '申请变更去向' : '去向表单' }}</h2>
+          <span>{{ currentDestination ? '提交后作为变更申请，审核通过前仍使用旧去向' : '校验通过后可提交为待审核申请' }}</span>
+        </div>
+
+        <p v-if="returnedSubmission && !hasPending" class="notice notice-info">
+          上一条申请已被退回：{{ returnedSubmission.reviewComment || '（未填写意见）' }}
+          <button class="text-button load-returned" type="button" @click="loadReturnedContent">
+            载入退回内容
+          </button>
+        </p>
 
         <p v-if="clientIssue" class="notice notice-info">{{ clientIssue }}</p>
 
@@ -414,6 +497,14 @@ onMounted(load)
   border-color: #d7e3d0;
   background: #f4f8f1;
   color: #4a5b45;
+}
+
+.load-returned {
+  margin-left: 8px;
+}
+
+.current-actions {
+  margin-top: 12px;
 }
 
 .submission-table {

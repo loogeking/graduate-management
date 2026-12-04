@@ -95,6 +95,9 @@ public class DestinationSubmissionService {
         );
         DestinationFormService.ValidatedDestination destination = prepared.destination();
 
+        // 与学生档案删除、管理员直接维护使用同一把学生档案行锁。
+        lockActiveProfile(prepared.studentProfileId());
+
         // 先按业务规则拒绝重复提交；并发时由唯一约束 uq_destination_submission_pending 兜底。
         requireNoPending(prepared.studentProfileId());
 
@@ -171,6 +174,21 @@ public class DestinationSubmissionService {
         );
         if (Boolean.TRUE.equals(pending)) {
             throw conflict("已有待审核的去向申请，请等待审核结果");
+        }
+    }
+
+    private void lockActiveProfile(Long studentProfileId) {
+        List<Boolean> active = jdbcTemplate.query(
+                "SELECT deleted_at IS NULL AS active FROM STUDENT_PROFILE WHERE id = ? FOR UPDATE",
+                (resultSet, rowNumber) -> resultSet.getBoolean("active"),
+                studentProfileId
+        );
+        if (active.isEmpty() || !Boolean.TRUE.equals(active.get(0))) {
+            throw new BusinessException(
+                    HttpStatus.NOT_FOUND,
+                    "RESOURCE_NOT_FOUND",
+                    "学生档案不存在或已删除"
+            );
         }
     }
 

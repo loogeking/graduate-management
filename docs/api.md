@@ -506,14 +506,184 @@
 - 字段校验失败、未达到毕业日期时返回 400，数据库不新增记录
 - 同一学生已存在 `PENDING` 申请时返回 409 `STATE_CONFLICT`，提示“已有待审核的去向申请，请等待审核结果”
 - 并发提交由数据库唯一约束（`pending_student_id` 生成列）兜底，同一学生最多一条待审核申请
+- 已审核通过且没有待审申请的学生可以再次提交，作为**变更申请**；审核通过前旧当前去向继续有效
 - 管理员访问返回 403，未登录返回 401
-- 审核通过、退回、当前去向维护与审计在后续任务接入
+- 审核通过见“管理员审核去向”；退回、当前去向维护与审计见后续章节
 
 ## 查看本人申请记录
 
 `GET /api/me/destination-submissions` 需要 `STUDENT`，按提交时间倒序返回本人全部申请。
 
 `data` 为数组，元素结构与提交成功时的 `data` 一致，用于页面展示 `待审核 / 已退回 / 已通过` 状态和审核意见。
+
+## 学生查看当前有效去向
+
+`GET /api/me/current-destination` 需要 `STUDENT`，只按登录身份定位本人档案。
+
+没有当前有效去向（从未审核通过或已被逻辑删除）时 `data` 为 `null`；存在时返回：
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "id": 8,
+    "studentProfileId": 12,
+    "destinationType": "FURTHER_STUDY",
+    "employerOrSchool": "示例大学",
+    "studyMajor": "软件工程",
+    "employmentDate": null,
+    "enrollmentDate": "2026-09-01",
+    "sourceSubmissionId": 5,
+    "deletedAt": null,
+    "createdAt": "2026-12-03T15:41:46",
+    "updatedAt": "2026-12-04T13:20:11"
+  }
+}
+```
+
+- 只有审核通过才会写入或替换该记录
+- 存在待审核申请时，这里仍返回旧的当前去向
+- 学生档案不存在或已删除返回 404；非学生角色返回 403
+- D 模块（校友圈、综合查询、统计）通过 Java 接口 `CurrentDestinationReader` 读取当前去向，见 [当前去向只读接口](destination-read-interface.md)
+
+## 管理员审核去向
+
+对应验收项 C-11、C-12、C-13（审核范围、退回意见、修改重交）。本步骤实现审核队列、审核通过与退回，以及学生修改后重新提交；审核通过会同时更新当前有效去向并写入审计。
+
+### 审核队列
+
+`GET /api/admin/destination-submissions` 需要 `ADMIN` 或 `SUPER_ADMIN`。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `status` | string | 无 | `PENDING`、`RETURNED`、`APPROVED`；不传表示全部 |
+| `collegeId` | long | 无 | 仅超级管理员可用；学院管理员固定只返回本学院 |
+| `keyword` | string | 无 | 学号或姓名模糊匹配 |
+| `page` | int | 1 | 页码 |
+| `pageSize` | int | 20 | 每页条数，最大 100 |
+
+返回 `page`、`pageSize`、`total`、`items`，每项包含：
+
+- 学生与归属：`studentProfileId`、`studentNo`、`studentName`、`collegeId`、`collegeName`、`majorId`、`majorName`、`graduationDate`
+- 去向内容：`destinationType`、`employerOrSchool`、`studyMajor`、`employmentDate`、`enrollmentDate`
+- 状态与审核：`status`、`reviewComment`、`reviewerId`、`reviewerLoginNo`、`reviewedAt`
+- 当前有效去向（审核通过前保持旧值）：`currentDestinationType`、`currentEmployerOrSchool`、`currentStudyMajor`、`currentEmploymentDate`、`currentEnrollmentDate`；学生暂无当前去向时这些字段为 `null`
+
+学院管理员即使传入其他学院的 `collegeId` 也只会看到本学院申请；已逻辑删除档案的申请不出现。
+
+### 审核通过
+
+`POST /api/admin/destination-submissions/{id}/review` 需要 `ADMIN`（本学院）或 `SUPER_ADMIN`。
+
+```json
+{
+  "decision": "RETURNED",
+  "comment": "请补充单位地址"
+}
+```
+
+上面是退回示例，通过时 `decision` 改为 `APPROVED`、`comment` 可省略。
+
+- `decision` 可取 `APPROVED` 或 `RETURNED`
+- `comment` 最多 500 个字符；`RETURNED` 时**必填**，空白返回 400 `VALIDATION_FAILED`
+- 只有 `PENDING` 申请可以审核，重复审核返回 409 `STATE_CONFLICT`
+- 学院管理员审核其他学院申请返回 403；学生档案已逻辑删除返回 409
+- 成功返回更新后的申请：
+  - 通过：`status = APPROVED`，写入 `reviewerId`、`reviewerLoginNo`、`reviewedAt` 和可选意见
+  - 退回：`status = RETURNED`，写入退回意见、审核人和审核时间
+- 退回后学生可以修改并重新提交；重新提交会新增一条 `PENDING` 申请，被退回的旧申请与意见保留可追溯
+- 审核通过时，申请状态与当前有效去向在**同一事务**中提交，任一步失败一起回滚
+- 每名学生至多一条当前去向：已有记录时替换内容；记录被逻辑删除后再次通过时复用原行并清空 `deleted_at`
+- 审核通过前，旧当前有效去向保持不变；审核队列的 `current*` 字段展示的就是这份旧去向，审核通过后才替换
+- 待审核或已退回期间，学生、校友圈和统计都应继续读取旧当前去向；退回不改变当前去向
+- 审核通过会写入 `STUDENT_APPROVED` 审计，审计写入失败时申请与当前去向一起回滚
+
+## 管理员直接维护当前去向
+
+对应验收项 C-17、C-18（直接维护与待审互斥）。路径中的 `{studentId}` 是学生档案内部 id。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/api/admin/current-destinations/{studentId}` | 读取当前去向与待审状态 |
+| POST | `/api/admin/current-destinations/{studentId}` | 新增当前去向，成功返回 201 |
+| PATCH | `/api/admin/current-destinations/{studentId}` | 修改当前去向 |
+| DELETE | `/api/admin/current-destinations/{studentId}` | 逻辑删除当前去向 |
+
+GET 返回当前去向和维护状态：
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "currentDestination": {
+      "id": 8,
+      "studentProfileId": 12,
+      "destinationType": "EMPLOYED",
+      "employerOrSchool": "示例科技公司",
+      "studyMajor": null,
+      "employmentDate": null,
+      "enrollmentDate": null,
+      "sourceSubmissionId": null,
+      "deletedAt": null,
+      "createdAt": "2026-12-03T15:41:46",
+      "updatedAt": "2026-12-04T13:20:11"
+    },
+    "hasPendingSubmission": false,
+    "pendingSubmissionId": null
+  }
+}
+```
+
+没有当前去向时 `currentDestination` 为 `null`；存在待审核申请时 `hasPendingSubmission` 为 `true`。
+
+请求体与去向表单一致，按类别校验并清理字段：
+
+```json
+{
+  "destinationType": "EMPLOYED",
+  "employerOrSchool": "示例科技公司",
+  "employmentDate": "2026-07-01"
+}
+```
+
+规则：
+
+- 读取允许跨学院；写操作学院管理员仅限本学院，超级管理员可维护全校
+- 该学生已有有效当前去向时，新增返回 409 `STATE_CONFLICT`，应改用修改
+- 没有有效当前去向时，修改和删除返回 404 `RESOURCE_NOT_FOUND`
+- 逻辑删除只写 `deleted_at`，不物理删除；删除后再次新增复用原行并清空 `deleted_at`
+- 管理员直接维护的记录 `sourceSubmissionId` 为空，表示不来自学生申请
+- 学生档案已逻辑删除时返回 409；学生角色访问返回 403
+- 该学生存在 `PENDING` 申请时，新增、修改、逻辑删除三种操作全部返回 409 `STATE_CONFLICT`，提示先完成审核
+- 维护前会锁定学生档案行并与学生提交/审核互斥；审核退回或通过后解除限制
+
+## 去向审计
+
+每次当前有效去向变更都会追加一条审计记录，字段包括：学生档案、当前去向、来源申请、操作人、操作类型、变更前 JSON 快照、变更后 JSON 快照、操作时间。
+
+| 操作 | 审计类型 | 来源申请 |
+| --- | --- | --- |
+| 审核通过 | `STUDENT_APPROVED` | 被通过的申请 |
+| 管理员直接新增 | `ADMIN_CREATE` | 空 |
+| 管理员直接修改 | `ADMIN_UPDATE` | 空 |
+| 管理员逻辑删除 | `ADMIN_DELETE` | 原记录的来源申请（如有） |
+
+规则：
+
+- 审计与业务写入在**同一事务**中提交；审计写入失败时，申请状态、当前去向一起回滚
+- 首次新增或首次审核通过时 `before_snapshot` 为 `NULL`，`after_snapshot` 为写入后的去向
+- 逻辑删除时 `after_snapshot` 包含 `deletedAt`
+- 审计只追加，不提供修改或删除接口
+- 当前没有审计查询页面，可直接查询数据库：
+
+```sql
+SELECT action_type, operator_id, before_snapshot, after_snapshot, operated_at
+FROM DESTINATION_AUDIT
+WHERE student_profile_id = ?
+ORDER BY id DESC;
+```
 
 ## 后端模块接入约定
 

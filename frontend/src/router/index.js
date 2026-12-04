@@ -12,6 +12,8 @@ import StudentProfileFormView from '../views/StudentProfileFormView.vue'
 import StudentImportView from '../views/StudentImportView.vue'
 import MyProfileView from '../views/MyProfileView.vue'
 import MyDestinationView from '../views/MyDestinationView.vue'
+import DestinationReviewView from '../views/DestinationReviewView.vue'
+import AdminCurrentDestinationView from '../views/AdminCurrentDestinationView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -117,6 +119,18 @@ const router = createRouter({
       name: 'my-destination',
       component: MyDestinationView,
       meta: { requiresAuth: true, roles: ['STUDENT'] },
+    },
+    {
+      path: '/admin/destination-submissions',
+      name: 'destination-review',
+      component: DestinationReviewView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/students/:id/destination',
+      name: 'student-destination',
+      component: AdminCurrentDestinationView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
     },
     {
       path: '/:pathMatch(.*)*',
