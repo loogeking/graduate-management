@@ -59,6 +59,10 @@ npm.cmd run dev
 
 B 的 Spring 服务注入 `AccountService`，并在创建学生档案的外层事务中调用 `createStudentAccount(loginNo, rawPassword)`。该方法创建启用的 `STUDENT` 账号、使用 BCrypt 保存密码摘要，并通过 Spring 默认的 `REQUIRED` 传播加入调用方事务。B 应将账号创建和档案写入放在同一个 `@Transactional` 服务方法中，任一步失败都会回滚同一数据库事务。
 
+## 与 D 模块的去向读取交接
+
+D 的校友圈、综合查询和统计通过 `CurrentDestinationReader` 读取当前有效去向，不直接查询去向表。接口签名、字段和语义见 [当前去向只读接口](docs/destination-read-interface.md)。
+
 ## 验证
 
 在 `backend` 目录运行：

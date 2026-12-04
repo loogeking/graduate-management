@@ -442,7 +442,8 @@ public class StudentProfileService {
     @Transactional
     public void delete(CurrentUserPrincipal currentUser, Long id) {
         requireAdminRole(currentUser);
-        ProfileRow current = requireProfileForWrite(id);
+        // 与 C 模块的提交、审核、直接维护使用同一条档案行锁，保证删除与去向操作的先后顺序一致。
+        ProfileRow current = lockProfileForWrite(id);
         if (current.deletedAt() != null) {
             throw conflict("该学生档案已删除");
         }
@@ -471,12 +472,23 @@ public class StudentProfileService {
     }
 
     private ProfileRow requireProfileForWrite(Long id) {
+        return profileRowForWrite(id, false);
+    }
+
+    /**
+     * 删除档案时锁定学生档案行，与 C 模块的提交/审核/直接维护共用同一把锁。
+     */
+    private ProfileRow lockProfileForWrite(Long id) {
+        return profileRowForWrite(id, true);
+    }
+
+    private ProfileRow profileRowForWrite(Long id, boolean lock) {
         List<ProfileRow> profiles = jdbcTemplate.query(
                 """
                 SELECT id, student_no, college_id, major_id, user_id, deleted_at
                 FROM STUDENT_PROFILE
                 WHERE id = ?
-                """,
+                """ + (lock ? " FOR UPDATE" : ""),
                 (resultSet, rowNumber) -> new ProfileRow(
                         resultSet.getLong("id"),
                         resultSet.getString("student_no"),
