@@ -24,6 +24,8 @@ public interface CurrentDestinationReader {
 | `destinationType` | `EMPLOYED`、`FURTHER_STUDY`、`UNEMPLOYED` |
 | `employerOrSchool` | 就业单位或升学院校 |
 | `studyMajor` | 升学专业 |
+| `locationProvince` | 就业省份或升学省份 |
+| `locationCity` | 就业城市或升学城市 |
 | `employmentDate` | 就业日期 |
 | `enrollmentDate` | 入学日期 |
 | `sourceSubmissionId` | 来源申请；管理员直接维护时为空 |

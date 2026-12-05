@@ -113,11 +113,11 @@ class DestinationAuditTest {
     @Test
     void adminCreateUpdateDeleteWriteAudits() throws Exception {
         mockMvc.perform(createRequest("""
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "示例科技公司"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例科技公司"}
                         """))
                 .andExpect(status().isCreated());
         mockMvc.perform(patchRequest("""
-                        {"destinationType": "FURTHER_STUDY", "employerOrSchool": "示例大学", "studyMajor": "软件工程"}
+                        {"destinationType": "FURTHER_STUDY", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例大学", "studyMajor": "软件工程"}
                         """))
                 .andExpect(status().isOk());
         mockMvc.perform(delete("/api/admin/current-destinations/" + studentProfileId)
@@ -157,7 +157,7 @@ class DestinationAuditTest {
                         .with(csrf()))
                 .andExpect(status().isOk());
         mockMvc.perform(createRequest("""
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "复活单位"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "复活单位"}
                         """))
                 .andExpect(status().isCreated());
 
@@ -191,14 +191,14 @@ class DestinationAuditTest {
     @Test
     void auditFailureRollsBackAdminUpdate() throws Exception {
         mockMvc.perform(createRequest("""
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "原单位"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "原单位"}
                         """))
                 .andExpect(status().isCreated());
 
         createAuditFailureTrigger();
         try {
             mockMvc.perform(patchRequest("""
-                            {"destinationType": "EMPLOYED", "employerOrSchool": "不应生效"}
+                            {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "不应生效"}
                             """))
                     .andExpect(status().is5xxServerError());
 

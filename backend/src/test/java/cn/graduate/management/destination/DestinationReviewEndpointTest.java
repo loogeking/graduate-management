@@ -233,7 +233,7 @@ class DestinationReviewEndpointTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "destinationType": "EMPLOYED",
+                                  "destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市",
                                   "employerOrSchool": "修改后的单位"
                                 }
                                 """))

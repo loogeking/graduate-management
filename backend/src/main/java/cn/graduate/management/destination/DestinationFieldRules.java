@@ -13,7 +13,7 @@ import java.util.Locale;
  * 与《开发协作与验收文档》第 4.4 节保持一致：
  * - 就业必须填写就业单位，只保存就业日期；
  * - 升学必须填写升学院校和升学专业，只保存入学日期；
- * - 未就业不保存单位、院校、专业和日期。
+ * - 待业不保存单位、院校、专业和日期。
  */
 final class DestinationFieldRules {
 
@@ -30,6 +30,7 @@ final class DestinationFieldRules {
 
     private static final int EMPLOYER_MAX_LENGTH = 200;
     private static final int STUDY_MAJOR_MAX_LENGTH = 100;
+    private static final int LOCATION_MAX_LENGTH = 50;
 
     private DestinationFieldRules() {
     }
@@ -38,6 +39,8 @@ final class DestinationFieldRules {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {
@@ -45,16 +48,22 @@ final class DestinationFieldRules {
                 ? null
                 : destinationType.strip().toUpperCase(Locale.ROOT);
         if (!TYPES.contains(type)) {
-            throw invalid("去向类别只能是就业、升学或未就业");
+            throw invalid("去向类别只能是就业、升学或待业");
         }
 
         String employer = trimToNull(employerOrSchool);
         String major = trimToNull(studyMajor);
+        String province = trimToNull(locationProvince);
+        String city = trimToNull(locationCity);
         if (employer != null && employer.length() > EMPLOYER_MAX_LENGTH) {
             throw invalid("就业单位或升学院校最多 " + EMPLOYER_MAX_LENGTH + " 个字符");
         }
         if (major != null && major.length() > STUDY_MAJOR_MAX_LENGTH) {
             throw invalid("升学专业最多 " + STUDY_MAJOR_MAX_LENGTH + " 个字符");
+        }
+        if ((province != null && province.length() > LOCATION_MAX_LENGTH)
+                || (city != null && city.length() > LOCATION_MAX_LENGTH)) {
+            throw invalid("省市名称最多 " + LOCATION_MAX_LENGTH + " 个字符");
         }
 
         return switch (type) {
@@ -62,8 +71,11 @@ final class DestinationFieldRules {
                 if (employer == null) {
                     throw invalid("就业必须填写就业单位");
                 }
+                if (province == null || city == null) {
+                    throw invalid("就业必须选择就业地点");
+                }
                 // 切换为就业后，升学院校、升学专业和入学日期都不再保留。
-                yield new Values(EMPLOYED, employer, null, employmentDate, null);
+                yield new Values(EMPLOYED, employer, null, province, city, employmentDate, null);
             }
             case FURTHER_STUDY -> {
                 if (employer == null) {
@@ -72,10 +84,13 @@ final class DestinationFieldRules {
                 if (major == null) {
                     throw invalid("升学必须填写升学专业");
                 }
+                if (province == null || city == null) {
+                    throw invalid("升学必须选择升学省市");
+                }
                 // 切换为升学后，就业日期不再保留。
-                yield new Values(FURTHER_STUDY, employer, major, null, enrollmentDate);
+                yield new Values(FURTHER_STUDY, employer, major, province, city, null, enrollmentDate);
             }
-            default -> new Values(UNEMPLOYED, null, null, null, null);
+            default -> new Values(UNEMPLOYED, null, null, null, null, null, null);
         };
     }
 
@@ -95,6 +110,8 @@ final class DestinationFieldRules {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {

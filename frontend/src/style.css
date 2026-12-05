@@ -379,6 +379,12 @@ dd {
   border-color: #ecd9d4;
 }
 
+.notice-alert {
+  border-color: #f0b9b1;
+  background: #fdecea;
+  color: #9d2f24;
+}
+
 .notice-success {
   border-color: #d8e7dc;
   background: #f0f7f1;

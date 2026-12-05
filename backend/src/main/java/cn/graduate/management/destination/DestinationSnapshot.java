@@ -12,6 +12,8 @@ public record DestinationSnapshot(
         String destinationType,
         String employerOrSchool,
         String studyMajor,
+        String locationProvince,
+        String locationCity,
         LocalDate employmentDate,
         LocalDate enrollmentDate,
         Long sourceSubmissionId,

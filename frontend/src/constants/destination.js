@@ -1,7 +1,7 @@
 export const DESTINATION_TYPES = [
   { value: 'EMPLOYED', label: '就业' },
   { value: 'FURTHER_STUDY', label: '升学' },
-  { value: 'UNEMPLOYED', label: '未就业' },
+  { value: 'UNEMPLOYED', label: '待业' },
 ]
 
 export const SUBMISSION_STATUSES = [

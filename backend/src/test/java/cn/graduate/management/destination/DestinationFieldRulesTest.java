@@ -24,6 +24,8 @@ class DestinationFieldRulesTest {
                 "employed",
                 "  示例科技公司  ",
                 "软件工程",
+                "江西省",
+                "南昌市",
                 EMPLOYMENT_DATE,
                 ENROLLMENT_DATE
         );
@@ -31,6 +33,8 @@ class DestinationFieldRulesTest {
         assertEquals(DestinationFieldRules.EMPLOYED, values.destinationType());
         assertEquals("示例科技公司", values.employerOrSchool());
         assertNull(values.studyMajor());
+        assertEquals("江西省", values.locationProvince());
+        assertEquals("南昌市", values.locationCity());
         assertEquals(EMPLOYMENT_DATE, values.employmentDate());
         assertNull(values.enrollmentDate());
     }
@@ -41,6 +45,8 @@ class DestinationFieldRulesTest {
                 "FURTHER_STUDY",
                 "示例大学",
                 "软件工程",
+                "江西省",
+                "南昌市",
                 EMPLOYMENT_DATE,
                 ENROLLMENT_DATE
         );
@@ -48,6 +54,8 @@ class DestinationFieldRulesTest {
         assertEquals(DestinationFieldRules.FURTHER_STUDY, values.destinationType());
         assertEquals("示例大学", values.employerOrSchool());
         assertEquals("软件工程", values.studyMajor());
+        assertEquals("江西省", values.locationProvince());
+        assertEquals("南昌市", values.locationCity());
         assertNull(values.employmentDate());
         assertEquals(ENROLLMENT_DATE, values.enrollmentDate());
     }
@@ -58,6 +66,8 @@ class DestinationFieldRulesTest {
                 "UNEMPLOYED",
                 "不应保存",
                 "不应保存",
+                "江西省",
+                "南昌市",
                 EMPLOYMENT_DATE,
                 ENROLLMENT_DATE
         );
@@ -65,6 +75,8 @@ class DestinationFieldRulesTest {
         assertEquals(DestinationFieldRules.UNEMPLOYED, values.destinationType());
         assertNull(values.employerOrSchool());
         assertNull(values.studyMajor());
+        assertNull(values.locationProvince());
+        assertNull(values.locationCity());
         assertNull(values.employmentDate());
         assertNull(values.enrollmentDate());
     }
@@ -73,25 +85,37 @@ class DestinationFieldRulesTest {
     void requiredFieldsAreReportedWithReadableMessages() {
         BusinessException noEmployer = assertThrows(
                 BusinessException.class,
-                () -> DestinationFieldRules.normalize("EMPLOYED", "  ", null, null, null)
+                () -> DestinationFieldRules.normalize("EMPLOYED", "  ", null, "江西省", "南昌市", null, null)
         );
         assertTrue(noEmployer.getMessage().contains("就业单位"));
 
         BusinessException noSchool = assertThrows(
                 BusinessException.class,
-                () -> DestinationFieldRules.normalize("FURTHER_STUDY", null, "软件工程", null, null)
+                () -> DestinationFieldRules.normalize("FURTHER_STUDY", null, "软件工程", "江西省", "南昌市", null, null)
         );
         assertTrue(noSchool.getMessage().contains("升学院校"));
 
         BusinessException noMajor = assertThrows(
                 BusinessException.class,
-                () -> DestinationFieldRules.normalize("FURTHER_STUDY", "示例大学", null, null, null)
+                () -> DestinationFieldRules.normalize("FURTHER_STUDY", "示例大学", null, "江西省", "南昌市", null, null)
         );
         assertTrue(noMajor.getMessage().contains("升学专业"));
 
+        BusinessException noEmployedLocation = assertThrows(
+                BusinessException.class,
+                () -> DestinationFieldRules.normalize("EMPLOYED", "示例科技公司", null, null, null, null, null)
+        );
+        assertTrue(noEmployedLocation.getMessage().contains("就业地点"));
+
+        BusinessException noStudyLocation = assertThrows(
+                BusinessException.class,
+                () -> DestinationFieldRules.normalize("FURTHER_STUDY", "示例大学", "软件工程", null, null, null, null)
+        );
+        assertTrue(noStudyLocation.getMessage().contains("升学省市"));
+
         BusinessException badType = assertThrows(
                 BusinessException.class,
-                () -> DestinationFieldRules.normalize("OTHER", null, null, null, null)
+                () -> DestinationFieldRules.normalize("OTHER", null, null, null, null, null, null)
         );
         assertTrue(badType.getMessage().contains("去向类别"));
     }

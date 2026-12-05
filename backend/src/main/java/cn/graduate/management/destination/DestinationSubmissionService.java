@@ -32,6 +32,8 @@ public class DestinationSubmissionService {
                    destination_type,
                    employer_or_school,
                    study_major,
+                   location_province,
+                   location_city,
                    employment_date,
                    enrollment_date,
                    status,
@@ -49,6 +51,8 @@ public class DestinationSubmissionService {
             resultSet.getString("destination_type"),
             resultSet.getString("employer_or_school"),
             resultSet.getString("study_major"),
+            resultSet.getString("location_province"),
+            resultSet.getString("location_city"),
             resultSet.getObject("employment_date", LocalDate.class),
             resultSet.getObject("enrollment_date", LocalDate.class),
             resultSet.getString("status"),
@@ -82,6 +86,8 @@ public class DestinationSubmissionService {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {
@@ -90,6 +96,8 @@ public class DestinationSubmissionService {
                 destinationType,
                 employerOrSchool,
                 studyMajor,
+                locationProvince,
+                locationCity,
                 employmentDate,
                 enrollmentDate
         );
@@ -108,8 +116,8 @@ public class DestinationSubmissionService {
                         """
                         INSERT INTO DESTINATION_SUBMISSION (
                             student_profile_id, destination_type, employer_or_school, study_major,
-                            employment_date, enrollment_date, status
-                        ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING')
+                            location_province, location_city, employment_date, enrollment_date, status
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
                         """,
                         Statement.RETURN_GENERATED_KEYS
                 );
@@ -117,8 +125,10 @@ public class DestinationSubmissionService {
                 statement.setString(2, destination.destinationType());
                 statement.setString(3, destination.employerOrSchool());
                 statement.setString(4, destination.studyMajor());
-                statement.setObject(5, destination.employmentDate());
-                statement.setObject(6, destination.enrollmentDate());
+                statement.setString(5, destination.locationProvince());
+                statement.setString(6, destination.locationCity());
+                statement.setObject(7, destination.employmentDate());
+                statement.setObject(8, destination.enrollmentDate());
                 return statement;
             }, keyHolder);
         } catch (DuplicateKeyException exception) {
@@ -202,6 +212,8 @@ public class DestinationSubmissionService {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate,
             String status,

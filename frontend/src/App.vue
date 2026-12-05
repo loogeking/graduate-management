@@ -10,7 +10,7 @@
         <RouterLink v-if="isSuperAdmin" to="/students/import">名册导入</RouterLink>
         <RouterLink v-if="isSuperAdmin" to="/admin/accounts">管理员账号</RouterLink>
         <RouterLink v-if="isStudent" to="/me/profile">我的档案</RouterLink>
-        <RouterLink v-if="isStudent" to="/me/destination">我的去向</RouterLink>
+        <RouterLink v-if="isStudent && destinationEligible" to="/me/destination">我的去向</RouterLink>
       </nav>
       <div v-if="currentUser" class="account-menu">
         <span>{{ currentUser.loginNo }} · {{ roleLabel }}</span>
@@ -24,9 +24,14 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout } from './api/client'
+import {
+  destinationEligible,
+  refreshDestinationEligibility,
+  resetDestinationEligibility,
+} from './auth/destinationAccess'
 import { clearCurrentUser, currentUser } from './auth/session'
 
 const router = useRouter()
@@ -40,6 +45,14 @@ const roleLabel = computed(() => ({
   SUPER_ADMIN: '超级管理员',
 }[currentUser.value?.role] || '用户'))
 
+watch(currentUser, async (user) => {
+  if (user?.role === 'STUDENT') {
+    await refreshDestinationEligibility()
+  } else {
+    resetDestinationEligibility()
+  }
+}, { immediate: true })
+
 async function signOut() {
   signingOut.value = true
   try {
@@ -48,6 +61,7 @@ async function signOut() {
     // The server session may already have expired.
   } finally {
     clearCurrentUser()
+    resetDestinationEligibility()
     signingOut.value = false
     await router.push({ name: 'login' })
   }

@@ -117,7 +117,7 @@ async function runConfirm() {
   try {
     const result = await confirmRoster(selectedFile.value, Number(admissionYear.value))
     successMessage.value =
-      `导入成功：${result.admissionYear} 届共 ${result.importedCount} 人，批次编号 ${result.batchId}。`
+      `${result.admissionYear} 届名册导入成功，共 ${result.importedCount} 人。学生账号已创建，可通知学生登录完善信息。`
     resetPreview()
     selectedFile.value = null
     if (fileInput.value) {

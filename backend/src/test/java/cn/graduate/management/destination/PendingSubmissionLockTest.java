@@ -87,7 +87,7 @@ class PendingSubmissionLockTest {
                 .andExpect(jsonPath("$.data.status").value("PENDING"));
 
         mockMvc.perform(submitRequest(S1_LOGIN, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "示例科技公司"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例科技公司"}
                         """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STATE_CONFLICT"))
@@ -129,7 +129,7 @@ class PendingSubmissionLockTest {
         );
 
         mockMvc.perform(submitRequest(S1_LOGIN, """
-                        {"destinationType": "FURTHER_STUDY", "employerOrSchool": "示例大学", "studyMajor": "软件工程"}
+                        {"destinationType": "FURTHER_STUDY", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例大学", "studyMajor": "软件工程"}
                         """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("PENDING"));
@@ -196,7 +196,7 @@ class PendingSubmissionLockTest {
     ) {
         try {
             start.await(10, TimeUnit.SECONDS);
-            submissionService.submit(principal, "UNEMPLOYED", null, null, null, null);
+            submissionService.submit(principal, "UNEMPLOYED", null, null, null, null, null, null);
             successes.incrementAndGet();
         } catch (Exception ignored) {
             // 冲突或死锁都视为本次没有成功，由断言统一核对
