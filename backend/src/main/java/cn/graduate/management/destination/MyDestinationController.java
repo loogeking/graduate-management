@@ -53,6 +53,8 @@ public class MyDestinationController {
                         request.destinationType(),
                         request.employerOrSchool(),
                         request.studyMajor(),
+                        request.locationProvince(),
+                        request.locationCity(),
                         request.employmentDate(),
                         request.enrollmentDate()
                 );
@@ -70,6 +72,8 @@ public class MyDestinationController {
                         request.destinationType(),
                         request.employerOrSchool(),
                         request.studyMajor(),
+                        request.locationProvince(),
+                        request.locationCity(),
                         request.employmentDate(),
                         request.enrollmentDate()
                 );
@@ -109,6 +113,10 @@ public class MyDestinationController {
             String employerOrSchool,
             @Size(max = 100, message = "升学专业最多 100 个字符")
             String studyMajor,
+            @Size(max = 50, message = "省份名称最多 50 个字符")
+            String locationProvince,
+            @Size(max = 50, message = "城市名称最多 50 个字符")
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {

@@ -76,7 +76,7 @@ class DestinationSubmissionEndpointTest {
     void firstSubmissionCreatesPendingRecordWithCleanedFields() throws Exception {
         mockMvc.perform(submitRequest(S1_LOGIN, """
                         {
-                          "destinationType": "EMPLOYED",
+                          "destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市",
                           "employerOrSchool": "  示例科技公司  ",
                           "studyMajor": "软件工程",
                           "employmentDate": "2026-07-01",
@@ -132,7 +132,7 @@ class DestinationSubmissionEndpointTest {
     @Test
     void missingEmployerIsRejectedAndNothingIsWritten() throws Exception {
         mockMvc.perform(submitRequest(S1_LOGIN, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "   "}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "   "}
                         """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
@@ -179,7 +179,7 @@ class DestinationSubmissionEndpointTest {
                         """))
                 .andExpect(status().isCreated());
         mockMvc.perform(submitRequest(S2_LOGIN, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "示例科技公司"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例科技公司"}
                         """))
                 .andExpect(status().isCreated());
 

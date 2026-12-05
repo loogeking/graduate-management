@@ -54,6 +54,13 @@ function formatDateTime(value) {
   return String(value).replace('T', ' ').slice(0, 16)
 }
 
+function formatLocation(province, city) {
+  if (!province) {
+    return '—'
+  }
+  return city && city !== province ? `${province} ${city}` : province
+}
+
 async function loadColleges() {
   if (!isSuperAdmin.value) {
     return
@@ -195,7 +202,7 @@ onMounted(async () => {
         <thead>
           <tr>
             <th>学号</th><th>姓名</th><th>学院</th><th>专业</th><th>毕业日期</th>
-            <th>类别</th><th>单位 / 院校</th><th>状态</th><th>提交时间</th><th>操作</th>
+            <th>类别</th><th>单位 / 院校</th><th>地点</th><th>状态</th><th>提交时间</th><th>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -207,6 +214,7 @@ onMounted(async () => {
             <td>{{ item.graduationDate }}</td>
             <td>{{ destinationTypeLabel(item.destinationType) }}</td>
             <td>{{ item.employerOrSchool || '—' }}</td>
+            <td>{{ formatLocation(item.locationProvince, item.locationCity) }}</td>
             <td>
               <span class="state-pill" :class="submissionStatusClass(item.status)">
                 {{ submissionStatusLabel(item.status) }}
@@ -247,6 +255,7 @@ onMounted(async () => {
         <div><dt>学院 / 专业</dt><dd>{{ reviewTarget.collegeName }} · {{ reviewTarget.majorName }}</dd></div>
         <div><dt>去向类别</dt><dd>{{ destinationTypeLabel(reviewTarget.destinationType) }}</dd></div>
         <div><dt>单位 / 院校</dt><dd>{{ reviewTarget.employerOrSchool || '—' }}</dd></div>
+        <div><dt>{{ reviewTarget.destinationType === 'FURTHER_STUDY' ? '升学省市' : '就业地点' }}</dt><dd>{{ formatLocation(reviewTarget.locationProvince, reviewTarget.locationCity) }}</dd></div>
         <div v-if="reviewTarget.studyMajor"><dt>升学专业</dt><dd>{{ reviewTarget.studyMajor }}</dd></div>
         <div v-if="reviewTarget.employmentDate"><dt>就业日期</dt><dd>{{ reviewTarget.employmentDate }}</dd></div>
         <div v-if="reviewTarget.enrollmentDate"><dt>入学日期</dt><dd>{{ reviewTarget.enrollmentDate }}</dd></div>
@@ -258,6 +267,10 @@ onMounted(async () => {
           <dl class="service-details">
             <div><dt>类别</dt><dd>{{ destinationTypeLabel(reviewTarget.currentDestinationType) }}</dd></div>
             <div><dt>单位 / 院校</dt><dd>{{ reviewTarget.currentEmployerOrSchool || '—' }}</dd></div>
+            <div v-if="reviewTarget.currentDestinationType">
+              <dt>{{ reviewTarget.currentDestinationType === 'FURTHER_STUDY' ? '升学省市' : '就业地点' }}</dt>
+              <dd>{{ formatLocation(reviewTarget.currentLocationProvince, reviewTarget.currentLocationCity) }}</dd>
+            </div>
             <div v-if="reviewTarget.currentStudyMajor">
               <dt>升学专业</dt><dd>{{ reviewTarget.currentStudyMajor }}</dd>
             </div>

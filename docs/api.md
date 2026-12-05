@@ -439,6 +439,8 @@
   "destinationType": "EMPLOYED",
   "employerOrSchool": "示例科技公司",
   "studyMajor": "软件工程",
+  "locationProvince": "江西省",
+  "locationCity": "南昌市",
   "employmentDate": "2026-07-01",
   "enrollmentDate": "2026-09-01"
 }
@@ -454,6 +456,8 @@
     "destinationType": "EMPLOYED",
     "employerOrSchool": "示例科技公司",
     "studyMajor": null,
+    "locationProvince": "江西省",
+    "locationCity": "南昌市",
     "employmentDate": "2026-07-01",
     "enrollmentDate": null
   }
@@ -463,10 +467,10 @@
 规则：
 
 - 去向类别只能是 `EMPLOYED`、`FURTHER_STUDY`、`UNEMPLOYED`
-- 就业必须填写就业单位；只保留就业日期，升学专业和入学日期被清空
-- 升学必须填写升学院校和升学专业；只保留入学日期，就业日期被清空
-- 未就业不保存单位、院校、专业和日期；从其他类别切换后这些字段会被清空
-- 单位/院校最多 200 个字符，升学专业最多 100 个字符；首尾空格会被去除
+- 就业必须填写就业单位，并选择就业省份和城市（就业地点）；只保留就业日期，升学专业和入学日期被清空
+- 升学必须填写升学院校和升学专业，并选择升学省份和城市（升学省市）；只保留入学日期，就业日期被清空
+- 待业不保存单位、院校、专业、地点和日期；从其他类别切换后这些字段会被清空
+- 单位/院校最多 200 个字符，升学专业最多 100 个字符，省市名称最多 50 个字符；首尾空格会被去除
 - 校验前会再次检查毕业日期资格，未达到返回 400 `VALIDATION_FAILED`
 - 学生只能校验本人；管理员访问返回 403，未登录返回 401
 - 本接口只做预校验，不产生申请记录；正式提交使用 `POST /api/me/destination-submissions`
@@ -491,6 +495,8 @@
     "destinationType": "EMPLOYED",
     "employerOrSchool": "示例科技公司",
     "studyMajor": null,
+    "locationProvince": "江西省",
+    "locationCity": "南昌市",
     "employmentDate": "2026-07-01",
     "enrollmentDate": null,
     "status": "PENDING",
@@ -532,6 +538,8 @@
     "destinationType": "FURTHER_STUDY",
     "employerOrSchool": "示例大学",
     "studyMajor": "软件工程",
+    "locationProvince": "江西省",
+    "locationCity": "南昌市",
     "employmentDate": null,
     "enrollmentDate": "2026-09-01",
     "sourceSubmissionId": 5,
@@ -566,9 +574,9 @@
 返回 `page`、`pageSize`、`total`、`items`，每项包含：
 
 - 学生与归属：`studentProfileId`、`studentNo`、`studentName`、`collegeId`、`collegeName`、`majorId`、`majorName`、`graduationDate`
-- 去向内容：`destinationType`、`employerOrSchool`、`studyMajor`、`employmentDate`、`enrollmentDate`
+- 去向内容：`destinationType`、`employerOrSchool`、`studyMajor`、`locationProvince`、`locationCity`、`employmentDate`、`enrollmentDate`
 - 状态与审核：`status`、`reviewComment`、`reviewerId`、`reviewerLoginNo`、`reviewedAt`
-- 当前有效去向（审核通过前保持旧值）：`currentDestinationType`、`currentEmployerOrSchool`、`currentStudyMajor`、`currentEmploymentDate`、`currentEnrollmentDate`；学生暂无当前去向时这些字段为 `null`
+- 当前有效去向（审核通过前保持旧值）：`currentDestinationType`、`currentEmployerOrSchool`、`currentStudyMajor`、`currentLocationProvince`、`currentLocationCity`、`currentEmploymentDate`、`currentEnrollmentDate`；学生暂无当前去向时这些字段为 `null`
 
 学院管理员即使传入其他学院的 `collegeId` 也只会看到本学院申请；已逻辑删除档案的申请不出现。
 
@@ -608,7 +616,7 @@
 | GET | `/api/admin/current-destinations/{studentId}` | 读取当前去向与待审状态 |
 | POST | `/api/admin/current-destinations/{studentId}` | 新增当前去向，成功返回 201 |
 | PATCH | `/api/admin/current-destinations/{studentId}` | 修改当前去向 |
-| DELETE | `/api/admin/current-destinations/{studentId}` | 逻辑删除当前去向 |
+| DELETE | `/api/admin/current-destinations/{studentId}` | 删除当前去向 |
 
 GET 返回当前去向和维护状态：
 
@@ -623,6 +631,8 @@ GET 返回当前去向和维护状态：
       "destinationType": "EMPLOYED",
       "employerOrSchool": "示例科技公司",
       "studyMajor": null,
+      "locationProvince": "江西省",
+      "locationCity": "南昌市",
       "employmentDate": null,
       "enrollmentDate": null,
       "sourceSubmissionId": null,
@@ -644,6 +654,8 @@ GET 返回当前去向和维护状态：
 {
   "destinationType": "EMPLOYED",
   "employerOrSchool": "示例科技公司",
+  "locationProvince": "江西省",
+  "locationCity": "南昌市",
   "employmentDate": "2026-07-01"
 }
 ```
@@ -651,12 +663,13 @@ GET 返回当前去向和维护状态：
 规则：
 
 - 读取允许跨学院；写操作学院管理员仅限本学院，超级管理员可维护全校
+- 就业必须选择就业地点，升学必须选择升学省市；待业会清空地点
 - 该学生已有有效当前去向时，新增返回 409 `STATE_CONFLICT`，应改用修改
 - 没有有效当前去向时，修改和删除返回 404 `RESOURCE_NOT_FOUND`
-- 逻辑删除只写 `deleted_at`，不物理删除；删除后再次新增复用原行并清空 `deleted_at`
+- 删除采用标记方式（写 `deleted_at`）保留审计追溯；删除后再次新增复用原行并清空 `deleted_at`
 - 管理员直接维护的记录 `sourceSubmissionId` 为空，表示不来自学生申请
 - 学生档案已逻辑删除时返回 409；学生角色访问返回 403
-- 该学生存在 `PENDING` 申请时，新增、修改、逻辑删除三种操作全部返回 409 `STATE_CONFLICT`，提示先完成审核
+- 该学生存在 `PENDING` 申请时，新增、修改、删除三种操作全部返回 409 `STATE_CONFLICT`，提示先完成审核
 - 维护前会锁定学生档案行并与学生提交/审核互斥；审核退回或通过后解除限制
 
 ## 去向审计
@@ -668,13 +681,13 @@ GET 返回当前去向和维护状态：
 | 审核通过 | `STUDENT_APPROVED` | 被通过的申请 |
 | 管理员直接新增 | `ADMIN_CREATE` | 空 |
 | 管理员直接修改 | `ADMIN_UPDATE` | 空 |
-| 管理员逻辑删除 | `ADMIN_DELETE` | 原记录的来源申请（如有） |
+| 管理员删除 | `ADMIN_DELETE` | 原记录的来源申请（如有） |
 
 规则：
 
 - 审计与业务写入在**同一事务**中提交；审计写入失败时，申请状态、当前去向一起回滚
 - 首次新增或首次审核通过时 `before_snapshot` 为 `NULL`，`after_snapshot` 为写入后的去向
-- 逻辑删除时 `after_snapshot` 包含 `deletedAt`
+- 删除时 `after_snapshot` 包含 `deletedAt`
 - 审计只追加，不提供修改或删除接口
 - 当前没有审计查询页面，可直接查询数据库：
 

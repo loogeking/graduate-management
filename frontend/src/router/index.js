@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { refreshCurrentUser, currentUser } from '../auth/session'
+import { refreshDestinationEligibility } from '../auth/destinationAccess'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import AdminAccountView from '../views/AdminAccountView.vue'
@@ -161,6 +162,13 @@ router.beforeEach(async (to) => {
     const user = await refreshCurrentUser()
     if (to.meta.roles && !to.meta.roles.includes(user.role)) {
       return { name: 'home' }
+    }
+    // 未到毕业日期时「我的去向」不开放，直接访问也退回我的档案。
+    if (to.name === 'my-destination' && user.role === 'STUDENT') {
+      const eligible = await refreshDestinationEligibility()
+      if (!eligible) {
+        return { name: 'my-profile' }
+      }
     }
     return true
   } catch {

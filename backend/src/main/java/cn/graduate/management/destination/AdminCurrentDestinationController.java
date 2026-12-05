@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 
 /**
- * 管理员直接新增、修改和逻辑删除某名学生的当前有效去向。
+ * 管理员直接新增、修改和删除某名学生的当前有效去向。
  * 学院管理员只能维护本学院学生，超级管理员可维护全校；读取允许跨学院。
  */
 @RestController
@@ -64,6 +64,8 @@ public class AdminCurrentDestinationController {
                         request.destinationType(),
                         request.employerOrSchool(),
                         request.studyMajor(),
+                        request.locationProvince(),
+                        request.locationCity(),
                         request.employmentDate(),
                         request.enrollmentDate()
                 );
@@ -87,6 +89,8 @@ public class AdminCurrentDestinationController {
                         request.destinationType(),
                         request.employerOrSchool(),
                         request.studyMajor(),
+                        request.locationProvince(),
+                        request.locationCity(),
                         request.employmentDate(),
                         request.enrollmentDate()
                 )
@@ -111,6 +115,10 @@ public class AdminCurrentDestinationController {
             String employerOrSchool,
             @Size(max = 100, message = "升学专业最多 100 个字符")
             String studyMajor,
+            @Size(max = 50, message = "省份名称最多 50 个字符")
+            String locationProvince,
+            @Size(max = 50, message = "城市名称最多 50 个字符")
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {

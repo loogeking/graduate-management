@@ -6,7 +6,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 
 /**
- * 去向表单的服务端校验。对应阶段 3 的「去向表单和就业、升学、未就业字段校验」。
+ * 去向表单的服务端校验。对应阶段 3 的「去向表单和就业、升学、待业字段校验」。
  *
  * 校验与字段清理只在这里实现一次：预校验接口直接返回结果，提交接口用 {@link #prepare}
  * 拿到学生档案与清理后的字段后写库。前端限制不能替代这里的校验。
@@ -25,6 +25,8 @@ public class DestinationFormService {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {
@@ -33,6 +35,8 @@ public class DestinationFormService {
                 destinationType,
                 employerOrSchool,
                 studyMajor,
+                locationProvince,
+                locationCity,
                 employmentDate,
                 enrollmentDate
         ).destination();
@@ -46,6 +50,8 @@ public class DestinationFormService {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {
@@ -61,6 +67,8 @@ public class DestinationFormService {
                 destinationType,
                 employerOrSchool,
                 studyMajor,
+                locationProvince,
+                locationCity,
                 employmentDate,
                 enrollmentDate
         );
@@ -70,6 +78,8 @@ public class DestinationFormService {
                         values.destinationType(),
                         values.employerOrSchool(),
                         values.studyMajor(),
+                        values.locationProvince(),
+                        values.locationCity(),
                         values.employmentDate(),
                         values.enrollmentDate()
                 )
@@ -80,6 +90,8 @@ public class DestinationFormService {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {

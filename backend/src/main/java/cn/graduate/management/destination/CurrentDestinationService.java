@@ -26,6 +26,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                    destination_type,
                    employer_or_school,
                    study_major,
+                   location_province,
+                   location_city,
                    employment_date,
                    enrollment_date,
                    source_submission_id,
@@ -42,6 +44,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                     resultSet.getString("destination_type"),
                     resultSet.getString("employer_or_school"),
                     resultSet.getString("study_major"),
+                    resultSet.getString("location_province"),
+                    resultSet.getString("location_city"),
                     resultSet.getObject("employment_date", LocalDate.class),
                     resultSet.getObject("enrollment_date", LocalDate.class),
                     resultSet.getObject("source_submission_id", Long.class),
@@ -72,6 +76,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {
@@ -82,12 +88,14 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                 """
                 INSERT INTO CURRENT_DESTINATION (
                     student_profile_id, destination_type, employer_or_school, study_major,
-                    employment_date, enrollment_date, source_submission_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    location_province, location_city, employment_date, enrollment_date, source_submission_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE
                     destination_type = VALUES(destination_type),
                     employer_or_school = VALUES(employer_or_school),
                     study_major = VALUES(study_major),
+                    location_province = VALUES(location_province),
+                    location_city = VALUES(location_city),
                     employment_date = VALUES(employment_date),
                     enrollment_date = VALUES(enrollment_date),
                     source_submission_id = VALUES(source_submission_id),
@@ -97,6 +105,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                 destinationType,
                 employerOrSchool,
                 studyMajor,
+                locationProvince,
+                locationCity,
                 employmentDate,
                 enrollmentDate,
                 submissionId
@@ -209,6 +219,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {
@@ -221,6 +233,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                 destinationType,
                 employerOrSchool,
                 studyMajor,
+                locationProvince,
+                locationCity,
                 employmentDate,
                 enrollmentDate
         );
@@ -258,6 +272,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate
     ) {
@@ -270,6 +286,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                 destinationType,
                 employerOrSchool,
                 studyMajor,
+                locationProvince,
+                locationCity,
                 employmentDate,
                 enrollmentDate
         );
@@ -294,7 +312,7 @@ public class CurrentDestinationService implements CurrentDestinationReader {
     }
 
     /**
-     * 管理员逻辑删除当前去向，写入 deleted_at，不物理删除。
+     * 管理员删除当前去向，写入 deleted_at 并保留记录用于审计追溯。
      */
     @Transactional
     public void delete(CurrentUserPrincipal currentUser, Long studentId) {
@@ -351,6 +369,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                 destination.destinationType(),
                 destination.employerOrSchool(),
                 destination.studyMajor(),
+                destination.locationProvince(),
+                destination.locationCity(),
                 destination.employmentDate(),
                 destination.enrollmentDate(),
                 destination.sourceSubmissionId(),
@@ -429,13 +449,15 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                 """
                 INSERT INTO CURRENT_DESTINATION (
                     student_profile_id, destination_type, employer_or_school, study_major,
-                    employment_date, enrollment_date, source_submission_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    location_province, location_city, employment_date, enrollment_date, source_submission_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 studentProfileId,
                 values.destinationType(),
                 values.employerOrSchool(),
                 values.studyMajor(),
+                values.locationProvince(),
+                values.locationCity(),
                 values.employmentDate(),
                 values.enrollmentDate(),
                 sourceSubmissionId
@@ -453,6 +475,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                 SET destination_type = ?,
                     employer_or_school = ?,
                     study_major = ?,
+                    location_province = ?,
+                    location_city = ?,
                     employment_date = ?,
                     enrollment_date = ?,
                     source_submission_id = ?,
@@ -462,6 +486,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
                 values.destinationType(),
                 values.employerOrSchool(),
                 values.studyMajor(),
+                values.locationProvince(),
+                values.locationCity(),
                 values.employmentDate(),
                 values.enrollmentDate(),
                 sourceSubmissionId,
@@ -514,6 +540,8 @@ public class CurrentDestinationService implements CurrentDestinationReader {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate,
             Long sourceSubmissionId,

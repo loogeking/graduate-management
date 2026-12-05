@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api/client'
 import {
@@ -10,6 +10,7 @@ import {
 } from '../api/destination'
 import { getStudentProfile } from '../api/studentProfile'
 import { currentUser } from '../auth/session'
+import { PROVINCES, REGIONS } from '../constants/chinaRegions'
 import { DESTINATION_TYPES, destinationTypeLabel } from '../constants/destination'
 
 const route = useRoute()
@@ -22,6 +23,7 @@ const loading = ref(true)
 const saving = ref(false)
 const deleting = ref(false)
 const hasPending = ref(false)
+const showDeleteDialog = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 
@@ -29,9 +31,22 @@ const form = reactive({
   destinationType: 'EMPLOYED',
   employerOrSchool: '',
   studyMajor: '',
+  locationProvince: '',
+  locationCity: '',
   employmentDate: '',
   enrollmentDate: '',
 })
+
+const provinceOptions = computed(() => [...PROVINCES].sort((left, right) => left.localeCompare(right, 'zh')))
+const cityOptions = computed(() => (
+  form.locationProvince
+    ? [...(REGIONS[form.locationProvince] ?? [])].sort((left, right) => left.localeCompare(right, 'zh'))
+    : []
+))
+
+function onLocationProvinceChange() {
+  form.locationCity = cityOptions.value.length === 1 ? cityOptions.value[0] : ''
+}
 
 const isSuperAdmin = computed(() => currentUser.value?.role === 'SUPER_ADMIN')
 const canWrite = computed(() => {
@@ -54,12 +69,18 @@ const formIssue = computed(() => {
   if (form.destinationType === 'EMPLOYED' && !form.employerOrSchool.trim()) {
     return '就业必须填写就业单位。'
   }
+  if (form.destinationType === 'EMPLOYED' && (!form.locationProvince || !form.locationCity)) {
+    return '就业必须选择就业地点。'
+  }
   if (form.destinationType === 'FURTHER_STUDY') {
     if (!form.employerOrSchool.trim()) {
       return '升学必须填写升学院校。'
     }
     if (!form.studyMajor.trim()) {
       return '升学必须填写升学专业。'
+    }
+    if (!form.locationProvince || !form.locationCity) {
+      return '升学必须选择升学省市。'
     }
   }
   return ''
@@ -76,6 +97,8 @@ function fillForm(destination) {
     form.destinationType = 'EMPLOYED'
     form.employerOrSchool = ''
     form.studyMajor = ''
+    form.locationProvince = ''
+    form.locationCity = ''
     form.employmentDate = ''
     form.enrollmentDate = ''
     return
@@ -83,6 +106,8 @@ function fillForm(destination) {
   form.destinationType = destination.destinationType
   form.employerOrSchool = destination.employerOrSchool || ''
   form.studyMajor = destination.studyMajor || ''
+  form.locationProvince = destination.locationProvince || ''
+  form.locationCity = destination.locationCity || ''
   form.employmentDate = destination.employmentDate || ''
   form.enrollmentDate = destination.enrollmentDate || ''
 }
@@ -92,6 +117,8 @@ function buildPayload() {
     destinationType: form.destinationType,
     employerOrSchool: form.employerOrSchool.trim() || null,
     studyMajor: form.destinationType === 'FURTHER_STUDY' ? form.studyMajor.trim() || null : null,
+    locationProvince: form.destinationType === 'UNEMPLOYED' ? null : form.locationProvince || null,
+    locationCity: form.destinationType === 'UNEMPLOYED' ? null : form.locationCity || null,
     employmentDate: form.destinationType === 'EMPLOYED' ? form.employmentDate || null : null,
     enrollmentDate: form.destinationType === 'FURTHER_STUDY' ? form.enrollmentDate || null : null,
   }
@@ -142,14 +169,22 @@ async function save() {
   }
 }
 
-async function removeCurrent() {
+function openDeleteDialog() {
   if (!current.value || deleting.value) {
     return
   }
-  const confirmed = window.confirm(
-    `确定逻辑删除 ${profile.value.studentName}（${profile.value.studentNo}）的当前去向吗？删除后学生将暂时没有当前有效去向。`,
-  )
-  if (!confirmed) {
+  showDeleteDialog.value = true
+}
+
+function closeDeleteDialog() {
+  if (deleting.value) {
+    return
+  }
+  showDeleteDialog.value = false
+}
+
+async function removeCurrent() {
+  if (!current.value || deleting.value) {
     return
   }
   deleting.value = true
@@ -159,9 +194,11 @@ async function removeCurrent() {
     await deleteAdminCurrentDestination(studentId)
     current.value = null
     fillForm(null)
-    successMessage.value = '当前去向已逻辑删除。'
+    successMessage.value = '当前去向已删除。'
+    showDeleteDialog.value = false
   } catch (error) {
     errorMessage.value = describeError(error, '删除失败，请稍后重试。')
+    showDeleteDialog.value = false
   } finally {
     deleting.value = false
   }
@@ -170,6 +207,23 @@ async function removeCurrent() {
 function backToProfiles() {
   router.push({ name: 'students' })
 }
+
+// 切换类别时清空不再适用的字段，规则与服务端一致。
+watch(() => form.destinationType, (type) => {
+  if (type === 'UNEMPLOYED') {
+    form.employerOrSchool = ''
+    form.studyMajor = ''
+    form.locationProvince = ''
+    form.locationCity = ''
+    form.employmentDate = ''
+    form.enrollmentDate = ''
+  } else if (type === 'EMPLOYED') {
+    form.studyMajor = ''
+    form.enrollmentDate = ''
+  } else if (type === 'FURTHER_STUDY') {
+    form.employmentDate = ''
+  }
+})
 
 onMounted(load)
 </script>
@@ -216,10 +270,23 @@ onMounted(load)
               <dd>{{ current.employerOrSchool || '—' }}</dd>
             </div>
             <div v-if="current.studyMajor"><dt>升学专业</dt><dd>{{ current.studyMajor }}</dd></div>
+            <div v-if="current.destinationType !== 'UNEMPLOYED'">
+              <dt>{{ current.destinationType === 'FURTHER_STUDY' ? '升学省市' : '就业地点' }}</dt>
+              <dd>
+                {{ current.locationProvince
+                  ? (current.locationCity && current.locationCity !== current.locationProvince
+                    ? `${current.locationProvince} ${current.locationCity}`
+                    : current.locationProvince)
+                  : '—' }}
+              </dd>
+            </div>
             <div v-if="current.employmentDate"><dt>就业日期</dt><dd>{{ current.employmentDate }}</dd></div>
             <div v-if="current.enrollmentDate"><dt>入学日期</dt><dd>{{ current.enrollmentDate }}</dd></div>
-            <div><dt>来源申请</dt><dd>{{ current.sourceSubmissionId ? `#${current.sourceSubmissionId}` : '管理员直接维护' }}</dd></div>
-            <div><dt>最近更新</dt><dd>{{ current.updatedAt ? current.updatedAt.replace('T', ' ').slice(0, 16) : '—' }}</dd></div>
+            <div>
+              <dt>更新方式</dt>
+              <dd>{{ current.sourceSubmissionId ? '学生申请审核通过' : '管理员直接维护' }}</dd>
+            </div>
+            <div><dt>最后更新</dt><dd>{{ current.updatedAt ? current.updatedAt.replace('T', ' ').slice(0, 16) : '—' }}</dd></div>
           </dl>
         </template>
         <p v-else class="empty-state">该学生暂无当前有效去向。</p>
@@ -231,7 +298,7 @@ onMounted(load)
           <span>管理员直接维护</span>
         </div>
 
-        <p v-if="formIssue" class="notice notice-info">{{ formIssue }}</p>
+        <p v-if="formIssue" class="notice notice-alert">{{ formIssue }}</p>
 
         <div class="destination-form">
           <label class="field">
@@ -254,6 +321,34 @@ onMounted(load)
             >
           </label>
 
+          <div v-if="form.destinationType !== 'UNEMPLOYED'" class="field location-pair">
+            <div class="location-grid">
+              <label class="field">
+                <span>{{ form.destinationType === 'FURTHER_STUDY' ? '升学省份' : '就业省份' }}</span>
+                <select
+                  v-model="form.locationProvince"
+                  :disabled="!canWrite"
+                  @change="onLocationProvinceChange"
+                >
+                  <option value="">选择省份</option>
+                  <option v-for="province in provinceOptions" :key="province" :value="province">
+                    {{ province }}
+                  </option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>{{ form.destinationType === 'FURTHER_STUDY' ? '升学城市' : '就业城市' }}</span>
+                <select v-model="form.locationCity" :disabled="!canWrite || !form.locationProvince">
+                  <option value="">选择城市</option>
+                  <option v-for="city in cityOptions" :key="city" :value="city">
+                    {{ city }}
+                  </option>
+                </select>
+              </label>
+            </div>
+          </div>
+
           <label v-if="form.destinationType === 'FURTHER_STUDY'" class="field">
             <span>升学专业</span>
             <input v-model="form.studyMajor" type="text" maxlength="100" :disabled="!canWrite" placeholder="例如：软件工程">
@@ -271,7 +366,7 @@ onMounted(load)
         </div>
 
         <p class="muted-copy hint">
-          保存后立即生效；逻辑删除只写 deleted_at，学生档案和历史申请保留。每次维护都会写入审计（操作人、类型、前后内容、时间）。
+          保存后立即生效；删除后学生暂时没有当前有效去向，记录保留用于审计追溯。每次维护都会写入审计（操作人、类型、前后内容、时间）。就业与升学的省市为必填项。
         </p>
 
         <div class="form-actions">
@@ -283,13 +378,37 @@ onMounted(load)
             class="button button-danger"
             type="button"
             :disabled="!canWrite || deleting"
-            @click="removeCurrent"
+            @click="openDeleteDialog"
           >
-            {{ deleting ? '正在删除' : '逻辑删除当前去向' }}
+            {{ deleting ? '正在删除' : '删除当前去向' }}
           </button>
         </div>
       </section>
     </template>
+
+    <div v-if="showDeleteDialog" class="dialog-backdrop" @click.self="closeDeleteDialog">
+      <div
+        class="dialog-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-destination-title"
+      >
+        <h2 id="delete-destination-title" class="dialog-title">删除当前去向</h2>
+        <p class="dialog-text">
+          确定删除
+          <strong>{{ profile?.studentName }}（{{ profile?.studentNo }}）</strong>
+          的当前去向吗？删除后学生将暂时没有当前有效去向。
+        </p>
+        <div class="dialog-actions">
+          <button class="button button-quiet" type="button" :disabled="deleting" @click="closeDeleteDialog">
+            取消
+          </button>
+          <button class="button button-danger" type="button" :disabled="deleting" @click="removeCurrent">
+            {{ deleting ? '正在删除' : '确认删除' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </main>
 </template>
 
@@ -312,6 +431,16 @@ onMounted(load)
   margin-top: 8px;
 }
 
+.location-pair {
+  gap: 0;
+}
+
+.location-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .form-actions {
   display: flex;
   gap: 12px;
@@ -328,15 +457,51 @@ onMounted(load)
   border-color: #c98d81;
 }
 
-.notice-info {
-  border-color: #d7e3d0;
-  background: #f4f8f1;
-  color: #4a5b45;
-}
-
 .hint {
   margin-top: 16px;
   font-size: 12px;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(24, 34, 26, 0.45);
+}
+
+.dialog-panel {
+  width: min(460px, 100%);
+  padding: 24px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 20px 60px rgba(20, 30, 22, 0.28);
+}
+
+.dialog-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  color: #25302a;
+}
+
+.dialog-text {
+  margin: 0;
+  line-height: 1.7;
+  color: #4b574f;
+}
+
+.dialog-text strong {
+  color: #25302a;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
 }
 
 @media (max-width: 760px) {

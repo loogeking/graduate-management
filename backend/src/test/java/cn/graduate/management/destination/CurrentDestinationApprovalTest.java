@@ -218,7 +218,7 @@ class CurrentDestinationApprovalTest {
     @Test
     void studentCanSubmitChangeAfterApproval() throws Exception {
         mockMvc.perform(submitStudent("""
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "示例科技公司"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例科技公司"}
                         """))
                 .andExpect(status().isCreated());
         Long first = pendingId();
@@ -226,7 +226,7 @@ class CurrentDestinationApprovalTest {
 
         mockMvc.perform(submitStudent("""
                         {
-                          "destinationType": "FURTHER_STUDY",
+                          "destinationType": "FURTHER_STUDY", "locationProvince": "江西省", "locationCity": "南昌市",
                           "employerOrSchool": "示例大学",
                           "studyMajor": "软件工程"
                         }

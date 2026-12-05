@@ -80,7 +80,7 @@ class AdminCurrentDestinationTest {
     @Test
     void adminCreatesCurrentDestinationForOwnCollege() throws Exception {
         mockMvc.perform(createRequest(ADMIN_ISE_LOGIN, iseProfileId, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "示例科技公司"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例科技公司"}
                         """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.destinationType").value("EMPLOYED"))
@@ -108,7 +108,7 @@ class AdminCurrentDestinationTest {
                 .andExpect(status().isCreated());
 
         mockMvc.perform(createRequest(ADMIN_ISE_LOGIN, iseProfileId, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "示例科技公司"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例科技公司"}
                         """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STATE_CONFLICT"));
@@ -122,7 +122,7 @@ class AdminCurrentDestinationTest {
 
         mockMvc.perform(patchRequest(ADMIN_ISE_LOGIN, iseProfileId, """
                         {
-                          "destinationType": "FURTHER_STUDY",
+                          "destinationType": "FURTHER_STUDY", "locationProvince": "江西省", "locationCity": "南昌市",
                           "employerOrSchool": "示例大学",
                           "studyMajor": "软件工程"
                         }
@@ -229,7 +229,7 @@ class AdminCurrentDestinationTest {
                 .andExpect(status().isCreated());
 
         mockMvc.perform(patchRequest(SUPER_LOGIN, semProfileId, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "超管单位"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "超管单位"}
                         """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.employerOrSchool").value("超管单位"));
@@ -238,7 +238,7 @@ class AdminCurrentDestinationTest {
     @Test
     void invalidFieldsAreRejected() throws Exception {
         mockMvc.perform(createRequest(ADMIN_ISE_LOGIN, iseProfileId, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "   "}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "   "}
                         """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("就业单位")));

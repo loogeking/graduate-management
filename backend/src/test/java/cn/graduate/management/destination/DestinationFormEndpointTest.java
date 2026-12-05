@@ -70,7 +70,7 @@ class DestinationFormEndpointTest {
     @Test
     void employedRequiresEmployerAndClearsOtherCategoryFields() throws Exception {
         mockMvc.perform(validateRequest(STUDENT_LOGIN, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "   "}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "   "}
                         """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
@@ -78,7 +78,7 @@ class DestinationFormEndpointTest {
 
         mockMvc.perform(validateRequest(STUDENT_LOGIN, """
                         {
-                          "destinationType": "EMPLOYED",
+                          "destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市",
                           "employerOrSchool": "  示例科技公司  ",
                           "studyMajor": "软件工程",
                           "employmentDate": "2026-07-01",
@@ -96,20 +96,20 @@ class DestinationFormEndpointTest {
     @Test
     void furtherStudyRequiresSchoolAndMajor() throws Exception {
         mockMvc.perform(validateRequest(STUDENT_LOGIN, """
-                        {"destinationType": "FURTHER_STUDY", "studyMajor": "软件工程"}
+                        {"destinationType": "FURTHER_STUDY", "locationProvince": "江西省", "locationCity": "南昌市", "studyMajor": "软件工程"}
                         """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("升学院校")));
 
         mockMvc.perform(validateRequest(STUDENT_LOGIN, """
-                        {"destinationType": "FURTHER_STUDY", "employerOrSchool": "示例大学"}
+                        {"destinationType": "FURTHER_STUDY", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "示例大学"}
                         """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("升学专业")));
 
         mockMvc.perform(validateRequest(STUDENT_LOGIN, """
                         {
-                          "destinationType": "FURTHER_STUDY",
+                          "destinationType": "FURTHER_STUDY", "locationProvince": "江西省", "locationCity": "南昌市",
                           "employerOrSchool": "示例大学",
                           "studyMajor": "软件工程",
                           "employmentDate": "2026-07-01",
@@ -184,7 +184,7 @@ class DestinationFormEndpointTest {
     void tooLongEmployerIsRejected() throws Exception {
         String employer = "甲".repeat(201);
         mockMvc.perform(validateRequest(STUDENT_LOGIN, """
-                        {"destinationType": "EMPLOYED", "employerOrSchool": "%s"}
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市", "employerOrSchool": "%s"}
                         """.formatted(employer)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("200")));

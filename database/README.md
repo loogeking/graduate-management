@@ -13,15 +13,15 @@
 | `MAJOR` | 专业编号、名称、所属学院和启用状态 | 学院外键；专业编号与名称全局唯一 |
 | `STUDENT_PROFILE` | 学生档案、毕业日期和逻辑删除时间 | 学号唯一；一名学生对应一个账号；`import_batch_id` 可空 |
 | `IMPORT_BATCH` | 按入学届成功导入的批次登记 | `admission_year` 唯一，状态固定为 `SUCCEEDED` |
-| `DESTINATION_SUBMISSION` | 学生去向申请、状态和审核意见 | 状态取 `PENDING`、`RETURNED`、`APPROVED`；生成列 `pending_student_id` 唯一，保证每名学生最多一条待审申请 |
-| `CURRENT_DESTINATION` | 每名学生当前有效去向 | `student_profile_id` 唯一；`source_submission_id` 可空；逻辑删除写 `deleted_at` |
+| `DESTINATION_SUBMISSION` | 学生去向申请、状态、地点和审核意见 | 状态取 `PENDING`、`RETURNED`、`APPROVED`；生成列 `pending_student_id` 唯一，保证每名学生最多一条待审申请；`location_province`、`location_city` 保存就业地点或升学省市 |
+| `CURRENT_DESTINATION` | 每名学生当前有效去向 | `student_profile_id` 唯一；`source_submission_id` 可空；删除写 `deleted_at`；同样保存 `location_province`、`location_city` |
 | `DESTINATION_AUDIT` | 去向操作审计 | 记录操作人、类型、前后 JSON 快照和操作时间；类型固定四种 |
 
 所有业务表以内部自增 `id` 作为主键。账号密码只保存 BCrypt 摘要。学院和专业采用启用状态保留历史关系，读取接口默认过滤停用项。
 
 ## 去向申请
 
-`DESTINATION_SUBMISSION` 由学生首次提交写入，`status` 默认 `PENDING`；`review_comment`、`reviewer_id`、`reviewed_at` 预留给审核任务使用。提交前服务端会重新执行毕业日期资格与类别字段校验，校验失败时不写入任何记录。
+`DESTINATION_SUBMISSION` 由学生首次提交写入，`status` 默认 `PENDING`；`review_comment`、`reviewer_id`、`reviewed_at` 预留给审核任务使用。提交前服务端会重新执行毕业日期资格与类别字段校验，校验失败时不写入任何记录。就业必须选择就业省份和城市，升学必须选择升学省份和城市，待业不保存地点；地点以 `location_province`、`location_city` 保存。
 
 审核通过时更新 `status = APPROVED`、`reviewer_id`、`reviewed_at` 和可选的 `review_comment`，并在同一事务中写入或替换 `CURRENT_DESTINATION`，同时追加 `STUDENT_APPROVED` 审计；退回时更新 `status = RETURNED` 并强制保存退回意见，`review_comment` 必填。学院管理员只能处理本学院申请，超级管理员可处理全校。当前去向按学生唯一，已有记录时替换内容，逻辑删除后再次通过复用原行并清空 `deleted_at`；待审核或已退回期间保持旧记录不变，审核通过后才替换。
 
@@ -31,7 +31,7 @@
 
 `DESTINATION_AUDIT` 每次去向变更追加一条记录，包含学生档案、当前去向、来源申请、操作人、操作类型、变更前后 JSON 快照和操作时间。
 
-- 审核通过写 `STUDENT_APPROVED`；管理员直接新增、修改、逻辑删除分别写 `ADMIN_CREATE`、`ADMIN_UPDATE`、`ADMIN_DELETE`
+- 审核通过写 `STUDENT_APPROVED`；管理员直接新增、修改、删除分别写 `ADMIN_CREATE`、`ADMIN_UPDATE`、`ADMIN_DELETE`
 - 审计与业务写入在同一事务中提交，审计写入失败时申请状态、当前去向一起回滚
 - 首次新增/首次通过时 `before_snapshot` 为 `NULL`；删除时 `after_snapshot` 包含 `deletedAt`
 - 审计只追加，没有修改或删除接口，历史记录按时间追溯

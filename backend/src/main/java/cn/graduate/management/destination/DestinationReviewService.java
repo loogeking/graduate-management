@@ -43,6 +43,8 @@ public class DestinationReviewService {
                    s.destination_type,
                    s.employer_or_school,
                    s.study_major,
+                   s.location_province,
+                   s.location_city,
                    s.employment_date,
                    s.enrollment_date,
                    s.status,
@@ -55,6 +57,8 @@ public class DestinationReviewService {
                    cd.destination_type AS current_destination_type,
                    cd.employer_or_school AS current_employer_or_school,
                    cd.study_major AS current_study_major,
+                   cd.location_province AS current_location_province,
+                   cd.location_city AS current_location_city,
                    cd.employment_date AS current_employment_date,
                    cd.enrollment_date AS current_enrollment_date
             FROM DESTINATION_SUBMISSION s
@@ -81,6 +85,8 @@ public class DestinationReviewService {
                     resultSet.getString("destination_type"),
                     resultSet.getString("employer_or_school"),
                     resultSet.getString("study_major"),
+                    resultSet.getString("location_province"),
+                    resultSet.getString("location_city"),
                     resultSet.getObject("employment_date", LocalDate.class),
                     resultSet.getObject("enrollment_date", LocalDate.class),
                     resultSet.getString("status"),
@@ -93,6 +99,8 @@ public class DestinationReviewService {
                     resultSet.getString("current_destination_type"),
                     resultSet.getString("current_employer_or_school"),
                     resultSet.getString("current_study_major"),
+                    resultSet.getString("current_location_province"),
+                    resultSet.getString("current_location_city"),
                     resultSet.getObject("current_employment_date", LocalDate.class),
                     resultSet.getObject("current_enrollment_date", LocalDate.class)
             );
@@ -240,6 +248,8 @@ public class DestinationReviewService {
                     approved.destinationType(),
                     approved.employerOrSchool(),
                     approved.studyMajor(),
+                    approved.locationProvince(),
+                    approved.locationCity(),
                     approved.employmentDate(),
                     approved.enrollmentDate()
             );
@@ -379,6 +389,8 @@ public class DestinationReviewService {
             String destinationType,
             String employerOrSchool,
             String studyMajor,
+            String locationProvince,
+            String locationCity,
             LocalDate employmentDate,
             LocalDate enrollmentDate,
             String status,
@@ -391,6 +403,8 @@ public class DestinationReviewService {
             String currentDestinationType,
             String currentEmployerOrSchool,
             String currentStudyMajor,
+            String currentLocationProvince,
+            String currentLocationCity,
             LocalDate currentEmploymentDate,
             LocalDate currentEnrollmentDate
     ) {
