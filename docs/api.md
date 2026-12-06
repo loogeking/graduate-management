@@ -698,6 +698,69 @@ WHERE student_profile_id = ?
 ORDER BY id DESC;
 ```
 
+## 全校综合查询
+
+对应 D 模块的 D-QUERY。管理员在一个列表里同时看到有效学生档案和当前有效去向。
+
+与 `GET /api/admin/student-profiles` 的分工：那个接口服务于档案维护，不返回去向；本接口服务于「看全校毕业生去哪儿了」，返回档案归属与当前去向。
+
+`GET /api/admin/graduate-records` 需要 `ADMIN` 或 `SUPER_ADMIN`。学院管理员与超级管理员都读取全校。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `page` | int | 1 | 页码，从 1 开始 |
+| `pageSize` | int | 20 | 每页条数，超过 100 按 100 处理 |
+| `collegeId` | long | 无 | 按学院筛选 |
+| `majorId` | long | 无 | 按专业筛选 |
+| `graduationYear` | int | 无 | 按 `graduation_date` 的年份筛选，**不是入学届** |
+| `destinationType` | string | 无 | `EMPLOYED`、`FURTHER_STUDY`、`UNEMPLOYED`，或 `UNCONFIRMED` 表示没有当前有效去向 |
+| `keyword` | string | 无 | 学号或姓名模糊匹配 |
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "items": [
+      {
+        "studentProfileId": 12,
+        "studentNo": "2022001010101",
+        "studentName": "示例学生",
+        "collegeId": 1,
+        "collegeName": "信息与软件工程",
+        "majorId": 2,
+        "majorName": "软件工程",
+        "admissionYear": 2022,
+        "graduationDate": "2026-06-30",
+        "graduationYear": 2026,
+        "hasCurrentDestination": true,
+        "destinationType": "EMPLOYED",
+        "employerOrSchool": "示例科技公司",
+        "studyMajor": null,
+        "locationProvince": "江西省",
+        "locationCity": "南昌市",
+        "employmentDate": "2026-07-01",
+        "enrollmentDate": null
+      }
+    ]
+  }
+}
+```
+
+规则：
+
+- 只返回未逻辑删除的档案；已删除档案即使仍保留当前去向记录也不会出现
+- 当前去向经 `CurrentDestinationReader` 读取，已被逻辑删除的当前去向按「没有去向」处理，对应 `hasCurrentDestination` 为 `false`
+- **不按毕业日期过滤**：尚未到毕业日期的学生同样出现，用于管理员查看全校；统计报表另有口径
+- 没有当前有效去向时，`destinationType`、`employerOrSchool`、`studyMajor`、省市和两个日期字段全部为 `null`
+- 排序为 `graduation_date` 倒序、再按学号升序，翻页顺序稳定
+- 去向类别不是 `STUDENT_PROFILE` 的列，服务端先按档案条件筛出候选档案 id，再按类别过滤，最后只取当前页的完整行
+- 去向类别取值非法时返回 400 `VALIDATION_FAILED`
+- `STUDENT` 角色访问返回 403 `FORBIDDEN`，未登录返回 401
+
 ## 后端模块接入约定
 
 - 注入 `CurrentUserService`，使用 `requireCurrentUser()` 读取当前 `CurrentUserPrincipal`，其字段为 `id`、`loginNo`、`role` 和 `collegeId`。

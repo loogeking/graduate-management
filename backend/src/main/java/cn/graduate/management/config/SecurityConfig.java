@@ -60,6 +60,8 @@ public class SecurityConfig {
                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/admin/destination-submissions/*/review")
                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/graduate-records")
+                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/admin/users")
                         .hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/colleges")
