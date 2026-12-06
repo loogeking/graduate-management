@@ -761,6 +761,87 @@ ORDER BY id DESC;
 - 去向类别取值非法时返回 400 `VALIDATION_FAILED`
 - `STUDENT` 角色访问返回 403 `FORBIDDEN`，未登录返回 401
 
+## 脱敏校友圈
+
+对应 D 模块的 D-ALUMNI。已毕业的学生匿名浏览同届同学的当前去向。
+
+`GET /api/alumni-circle` 只对 `STUDENT` 开放，`ADMIN` 和 `SUPER_ADMIN` 访问返回 403。管理员看全校数据的入口是综合查询和统计报表。
+
+**数据范围**：未删除档案 + 当前有效去向 + 已到毕业日期（`graduation_date <= 今天`）。三者是「并且」的关系：
+
+- 档案已逻辑删除的学生不出现，即使仍保留当前去向记录
+- 当前去向已被逻辑删除的学生按「没有去向」处理，不进入校友圈（这类学生属于「待确认」，只出现在统计报表里）
+- 尚未到毕业日期的学生不出现；但访问权限不受毕业日期限制，未毕业学生也能打开本页，只是看不到自己
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `page` | int | 1 | 页码，从 1 开始 |
+| `pageSize` | int | 20 | 每页条数，超过 100 按 100 处理 |
+| `collegeId` | long | 无 | 按学院筛选 |
+| `majorId` | long | 无 | 按专业筛选 |
+| `graduationYear` | int | 无 | 按 `graduation_date` 的年份筛选，**不是入学届** |
+| `destinationType` | string | 无 | 只接受 `EMPLOYED`、`FURTHER_STUDY`、`UNEMPLOYED`；`UNCONFIRMED` 返回 400 |
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 10,
+    "items": [
+      {
+        "graduationYear": 2025,
+        "collegeName": "信息与软件工程",
+        "majorName": "软件工程",
+        "destinationType": "FURTHER_STUDY",
+        "employerOrSchool": "示例大学",
+        "studyMajor": "计算机技术",
+        "locationProvince": "江西省",
+        "locationCity": "南昌市"
+      }
+    ]
+  }
+}
+```
+
+规则：
+
+- 响应固定 8 个字段。**不返回姓名、学号、联系方式、职务、详细地址，也不返回任何日期字段**
+- 脱敏分组键是「学院 + 专业 + 毕业年份 + 去向类别」（`collegeId`、`majorId`、`graduationYear`、`destinationType`）
+- 同一组合人数 **少于 5 人** 时，`employerOrSchool` 和 `studyMajor` 都返回 `null`；人数 **达到 5 人** 时正常返回
+- 省市属于城市级信息，不参与脱敏，任何人数都返回
+- 阈值按筛选后的**全部结果**计数，与当前页显示多少条无关：先统计、再排序、再切当前页、最后逐条脱敏。`pageSize` 调成 2 也不会把 5 人组误判成 2 人组
+- 排序为 `graduation_date` 倒序、再按学号升序，翻页顺序稳定
+- 待审核的去向申请不影响本接口：只读取当前有效去向，申请通过前一直显示旧去向
+- 缺省参数按默认值处理；参数类型不对返回 400 `VALIDATION_FAILED`，未登录返回 401
+
+### 筛选选项
+
+`GET /api/alumni-circle/filters`，只对 `STUDENT` 开放。
+
+学生角色没有访问 `GET /api/colleges`、`GET /api/majors` 的权限，因此由本接口提供校友圈筛选下拉的选项。只返回校友圈数据里**实际出现过**的学院、专业和毕业年份，所以不会出现空选项或未来年份。
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "colleges": [
+      { "collegeId": 1, "collegeName": "信息与软件工程" }
+    ],
+    "majors": [
+      { "majorId": 2, "majorName": "软件工程", "collegeId": 1 }
+    ],
+    "graduationYears": [2025, 2024]
+  }
+}
+```
+
+- 学院、专业按名称排序；毕业年份倒序
+- 专业选项带 `collegeId`，前端可以在选定学院后只显示该学院的专业
+
 ## 后端模块接入约定
 
 - 注入 `CurrentUserService`，使用 `requireCurrentUser()` 读取当前 `CurrentUserPrincipal`，其字段为 `id`、`loginNo`、`role` 和 `collegeId`。
