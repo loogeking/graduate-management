@@ -842,6 +842,61 @@ ORDER BY id DESC;
 - 学院、专业按名称排序；毕业年份倒序
 - 专业选项带 `collegeId`，前端可以在选定学院后只显示该学院的专业
 
+## 分类统计
+
+对应 D 模块的 D-STATS。管理员按学院、专业和毕业年份查看就业、升学、未就业和待确认四类人数。
+
+`GET /api/admin/statistics/destinations` 需要 `ADMIN` 或 `SUPER_ADMIN`。学院管理员与超级管理员都能看到全校统计。学生访问返回 403。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `collegeId` | long | 无 | 按学院筛选 |
+| `majorId` | long | 无 | 按专业筛选 |
+| `graduationYear` | int | 无 | 按 `graduation_date` 的年份筛选，**不是入学届** |
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "totalStudents": 8,
+    "summary": {
+      "employed": 5,
+      "furtherStudy": 1,
+      "unemployed": 1,
+      "unconfirmed": 1,
+      "total": 8
+    },
+    "groups": [
+      {
+        "collegeId": 1,
+        "collegeName": "信息与软件工程",
+        "majorId": 2,
+        "majorName": "软件工程",
+        "graduationYear": 2026,
+        "counts": {
+          "employed": 5,
+          "furtherStudy": 1,
+          "unemployed": 1,
+          "unconfirmed": 1,
+          "total": 8
+        }
+      }
+    ]
+  }
+}
+```
+
+统计口径：
+
+- 统计对象是**档案未逻辑删除、且 `graduation_date <= 当前日期`** 的学生；尚未毕业和已删除档案都不计入
+- 分组键是「学院 + 专业 + 毕业年份」。毕业年份取 `graduation_date` 的年份，**不使用 `admission_year`**（入学届可以比毕业年份早 4 年，用错会让同一届被拆成多组）
+- 「待确认」表示没有当前有效去向：从未审核通过、申请被退回，或当前去向已被逻辑删除。当前去向只经 `CurrentDestinationReader` 读取，已删除的去向视为没有去向
+- 四类之和必须等于合计，也等于 `totalStudents`；服务端由同一份计数结果生成，因此恒等
+- `summary` 是当前筛选条件下的总体四类合计；`groups` 是明细，各分组 `total` 之和等于 `totalStudents`
+- 分组按学院名称、专业名称升序，同一组内按毕业年份倒序
+- 学生访问返回 403 `FORBIDDEN`，未登录返回 401
+
 ## 后端模块接入约定
 
 - 注入 `CurrentUserService`，使用 `requireCurrentUser()` 读取当前 `CurrentUserPrincipal`，其字段为 `id`、`loginNo`、`role` 和 `collegeId`。
