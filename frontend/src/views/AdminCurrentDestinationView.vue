@@ -298,8 +298,6 @@ onMounted(load)
           <span>管理员直接维护</span>
         </div>
 
-        <p v-if="formIssue" class="notice notice-alert">{{ formIssue }}</p>
-
         <div class="destination-form">
           <label class="field">
             <span>去向类别</span>
