@@ -142,6 +142,32 @@ class DestinationSubmissionEndpointTest {
     }
 
     @Test
+    void employerWithNonChineseCharactersIsRejected() throws Exception {
+        mockMvc.perform(submitRequest(S1_LOGIN, """
+                        {"destinationType": "EMPLOYED", "locationProvince": "江西省", "locationCity": "南昌市",
+                         "employerOrSchool": "ABC科技公司"}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("汉字")));
+
+        assertEquals(0, countSubmissions("9960000000001"));
+    }
+
+    @Test
+    void studyMajorWithNonChineseCharactersIsRejected() throws Exception {
+        mockMvc.perform(submitRequest(S1_LOGIN, """
+                        {"destinationType": "FURTHER_STUDY", "locationProvince": "江西省", "locationCity": "南昌市",
+                         "employerOrSchool": "示例大学", "studyMajor": "计算机3班"}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("汉字")));
+
+        assertEquals(0, countSubmissions("9960000000001"));
+    }
+
+    @Test
     void beforeGraduationIsRejectedAndNothingIsWritten() throws Exception {
         mockMvc.perform(submitRequest(NOT_GRADUATED_LOGIN, """
                         {"destinationType": "UNEMPLOYED"}
@@ -250,6 +276,12 @@ class DestinationSubmissionEndpointTest {
     private int count(String sql) {
         Integer value = jdbcTemplate.queryForObject(sql, Integer.class);
         return value == null ? 0 : value;
+    }
+
+    /** 只统计指定学号的申请，避免被本机已有的数据干扰。 */
+    private int countSubmissions(String studentNo) {
+        return count("SELECT COUNT(*) FROM DESTINATION_SUBMISSION WHERE student_profile_id = "
+                + "(SELECT id FROM STUDENT_PROFILE WHERE student_no = '" + studentNo + "')");
     }
 
     private void insertStudent(String loginNo, String studentNo, LocalDate graduationDate) {

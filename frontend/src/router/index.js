@@ -15,6 +15,9 @@ import MyProfileView from '../views/MyProfileView.vue'
 import MyDestinationView from '../views/MyDestinationView.vue'
 import DestinationReviewView from '../views/DestinationReviewView.vue'
 import AdminCurrentDestinationView from '../views/AdminCurrentDestinationView.vue'
+import GraduateRecordsView from '../views/GraduateRecordsView.vue'
+import AlumniCircleView from '../views/AlumniCircleView.vue'
+import DestinationStatisticsView from '../views/DestinationStatisticsView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -132,6 +135,24 @@ const router = createRouter({
       name: 'student-destination',
       component: AdminCurrentDestinationView,
       meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/admin/graduate-records',
+      name: 'graduate-records',
+      component: GraduateRecordsView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/admin/statistics',
+      name: 'destination-statistics',
+      component: DestinationStatisticsView,
+      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    },
+    {
+      path: '/alumni',
+      name: 'alumni',
+      component: AlumniCircleView,
+      meta: { requiresAuth: true, roles: ['STUDENT'] },
     },
     {
       path: '/:pathMatch(.*)*',

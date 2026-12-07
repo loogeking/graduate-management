@@ -471,6 +471,7 @@
 - 升学必须填写升学院校和升学专业，并选择升学省份和城市（升学省市）；只保留入学日期，就业日期被清空
 - 待业不保存单位、院校、专业、地点和日期；从其他类别切换后这些字段会被清空
 - 单位/院校最多 200 个字符，升学专业最多 100 个字符，省市名称最多 50 个字符；首尾空格会被去除
+- 单位/院校和升学专业**只接受汉字**，含有字母、数字、空格或其他符号时返回 400 `VALIDATION_FAILED`（2026-12-07 需求）
 - 校验前会再次检查毕业日期资格，未达到返回 400 `VALIDATION_FAILED`
 - 学生只能校验本人；管理员访问返回 403，未登录返回 401
 - 本接口只做预校验，不产生申请记录；正式提交使用 `POST /api/me/destination-submissions`
@@ -697,6 +698,204 @@ FROM DESTINATION_AUDIT
 WHERE student_profile_id = ?
 ORDER BY id DESC;
 ```
+
+## 全校综合查询
+
+对应 D 模块的 D-QUERY。管理员在一个列表里同时看到有效学生档案和当前有效去向。
+
+与 `GET /api/admin/student-profiles` 的分工：那个接口服务于档案维护，不返回去向；本接口服务于「看全校毕业生去哪儿了」，返回档案归属与当前去向。
+
+`GET /api/admin/graduate-records` 需要 `ADMIN` 或 `SUPER_ADMIN`。学院管理员与超级管理员都读取全校。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `page` | int | 1 | 页码，从 1 开始 |
+| `pageSize` | int | 20 | 每页条数，超过 100 按 100 处理 |
+| `collegeId` | long | 无 | 按学院筛选 |
+| `majorId` | long | 无 | 按专业筛选 |
+| `graduationYear` | int | 无 | 按 `graduation_date` 的年份筛选，**不是入学届** |
+| `destinationType` | string | 无 | `EMPLOYED`、`FURTHER_STUDY`、`UNEMPLOYED`，或 `UNCONFIRMED` 表示没有当前有效去向 |
+| `keyword` | string | 无 | 学号或姓名模糊匹配 |
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "items": [
+      {
+        "studentProfileId": 12,
+        "studentNo": "2022001010101",
+        "studentName": "示例学生",
+        "collegeId": 1,
+        "collegeName": "信息与软件工程",
+        "majorId": 2,
+        "majorName": "软件工程",
+        "admissionYear": 2022,
+        "graduationDate": "2026-06-30",
+        "graduationYear": 2026,
+        "hasCurrentDestination": true,
+        "destinationType": "EMPLOYED",
+        "employerOrSchool": "示例科技公司",
+        "studyMajor": null,
+        "locationProvince": "江西省",
+        "locationCity": "南昌市",
+        "employmentDate": "2026-07-01",
+        "enrollmentDate": null
+      }
+    ]
+  }
+}
+```
+
+规则：
+
+- 只返回未逻辑删除的档案；已删除档案即使仍保留当前去向记录也不会出现
+- 只返回 `graduation_date <= 今天` 的档案：**尚未到毕业日期的学生不出现**（2026-12-07 口径变更），与分类统计一致；未毕业学生的档案仍可在「学生档案」里查看
+- 当前去向经 `CurrentDestinationReader` 读取，已被逻辑删除的当前去向按「没有去向」处理，对应 `hasCurrentDestination` 为 `false`
+- 没有当前有效去向时，`destinationType`、`employerOrSchool`、`studyMajor`、省市和两个日期字段全部为 `null`
+- 默认排序（2026-12-07 需求）：先按去向类别「就业 → 升学 → 待业 → 待确认」，同一类别内按毕业年份倒序（晚一届在前），再按学号升序，翻页顺序稳定
+- 去向类别不是 `STUDENT_PROFILE` 的列，服务端先取符合条件的档案、再用 `CurrentDestinationReader` 补齐去向，在内存里按类别过滤、排序后分页
+- 去向类别取值非法时返回 400 `VALIDATION_FAILED`
+- `STUDENT` 角色访问返回 403 `FORBIDDEN`，未登录返回 401
+
+## 脱敏校友圈
+
+对应 D 模块的 D-ALUMNI。已毕业的学生浏览同届同学的姓名和当前去向。
+
+`GET /api/alumni-circle` 只对 `STUDENT` 开放，`ADMIN` 和 `SUPER_ADMIN` 访问返回 403。管理员看全校数据的入口是综合查询和统计报表。
+
+**数据范围**：未删除档案 + 当前有效去向 + 已到毕业日期（`graduation_date <= 今天`）。三者是「并且」的关系：
+
+- 档案已逻辑删除的学生不出现，即使仍保留当前去向记录
+- 当前去向已被逻辑删除的学生按「没有去向」处理，不进入校友圈（这类学生属于「待确认」，只出现在统计报表里）
+- 尚未到毕业日期的学生不出现；但访问权限不受毕业日期限制，未毕业学生也能打开本页，只是看不到自己
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `page` | int | 1 | 页码，从 1 开始 |
+| `pageSize` | int | 20 | 每页条数，超过 100 按 100 处理 |
+| `collegeId` | long | 无 | 按学院筛选 |
+| `majorId` | long | 无 | 按专业筛选 |
+| `graduationYear` | int | 无 | 按 `graduation_date` 的年份筛选，**不是入学届** |
+| `destinationType` | string | 无 | 只接受 `EMPLOYED`、`FURTHER_STUDY`、`UNEMPLOYED`；`UNCONFIRMED` 返回 400 |
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 10,
+    "items": [
+      {
+        "studentName": "张三",
+        "graduationYear": 2025,
+        "collegeName": "信息与软件工程",
+        "majorName": "软件工程",
+        "destinationType": "FURTHER_STUDY",
+        "employerOrSchool": "示例大学",
+        "studyMajor": "计算机技术",
+        "locationProvince": "江西省",
+        "locationCity": "南昌市"
+      }
+    ]
+  }
+}
+```
+
+规则：
+
+- 响应固定 9 个字段。**返回姓名 `studentName`，但不返回学号、联系方式、职务、详细地址，也不返回任何日期字段**（2026-12-07 需求变更：应产品要求加姓名，原 D-02「不返回姓名」不再适用）
+- **不按人数隐藏**：`employerOrSchool` 和 `studyMajor` 在任何组合人数下都照常返回。原「同一组合少于 5 人时隐藏」的口径已于 2026-12-07 取消，不再执行
+- 省市照常返回
+- 排序为 `graduation_date` 倒序、再按学号升序，翻页顺序稳定
+- 待审核的去向申请不影响本接口：只读取当前有效去向，申请通过前一直显示旧去向
+- 缺省参数按默认值处理；参数类型不对返回 400 `VALIDATION_FAILED`，未登录返回 401
+
+### 筛选选项
+
+`GET /api/alumni-circle/filters`，只对 `STUDENT` 开放。
+
+学生角色没有访问 `GET /api/colleges`、`GET /api/majors` 的权限，因此由本接口提供校友圈筛选下拉的选项。只返回校友圈数据里**实际出现过**的学院、专业和毕业年份，所以不会出现空选项或未来年份。
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "colleges": [
+      { "collegeId": 1, "collegeName": "信息与软件工程" }
+    ],
+    "majors": [
+      { "majorId": 2, "majorName": "软件工程", "collegeId": 1 }
+    ],
+    "graduationYears": [2025, 2024]
+  }
+}
+```
+
+- 学院、专业按名称排序；毕业年份倒序
+- 专业选项带 `collegeId`，前端可以在选定学院后只显示该学院的专业
+
+## 分类统计
+
+对应 D 模块的 D-STATS。管理员按学院、专业和毕业年份查看就业、升学、待业和待确认四类人数。
+
+`GET /api/admin/statistics/destinations` 需要 `ADMIN` 或 `SUPER_ADMIN`。学院管理员与超级管理员都能看到全校统计。学生访问返回 403。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `collegeId` | long | 无 | 按学院筛选 |
+| `majorId` | long | 无 | 按专业筛选 |
+| `graduationYear` | int | 无 | 按 `graduation_date` 的年份筛选，**不是入学届** |
+
+```json
+{
+  "code": "OK",
+  "message": "查询成功",
+  "data": {
+    "totalStudents": 8,
+    "summary": {
+      "employed": 5,
+      "furtherStudy": 1,
+      "unemployed": 1,
+      "unconfirmed": 1,
+      "total": 8
+    },
+    "groups": [
+      {
+        "collegeId": 1,
+        "collegeName": "信息与软件工程",
+        "majorId": 2,
+        "majorName": "软件工程",
+        "graduationYear": 2026,
+        "counts": {
+          "employed": 5,
+          "furtherStudy": 1,
+          "unemployed": 1,
+          "unconfirmed": 1,
+          "total": 8
+        }
+      }
+    ]
+  }
+}
+```
+
+统计口径：
+
+- 统计对象是**档案未逻辑删除、且 `graduation_date <= 当前日期`** 的学生；尚未毕业和已删除档案都不计入
+- 分组键是「学院 + 专业 + 毕业年份」。毕业年份取 `graduation_date` 的年份，**不使用 `admission_year`**（入学届可以比毕业年份早 4 年，用错会让同一届被拆成多组）
+- 「待确认」表示没有当前有效去向：从未审核通过、申请被退回，或当前去向已被逻辑删除。当前去向只经 `CurrentDestinationReader` 读取，已删除的去向视为没有去向
+- 四类之和必须等于合计，也等于 `totalStudents`；服务端由同一份计数结果生成，因此恒等
+- `summary` 是当前筛选条件下的总体四类合计；`groups` 是明细，各分组 `total` 之和等于 `totalStudents`
+- 分组按学院名称、专业名称升序，同一组内按毕业年份倒序
+- 学生访问返回 403 `FORBIDDEN`，未登录返回 401
 
 ## 后端模块接入约定
 

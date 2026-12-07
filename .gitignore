@@ -10,3 +10,6 @@ frontend/dist/
 .env.*.local
 backend/src/main/resources/application-local.yml
 backend/src/main/resources/application-local.yaml
+
+# 验收脚本运行时产生的后端日志
+test-data/acceptance/logs/
