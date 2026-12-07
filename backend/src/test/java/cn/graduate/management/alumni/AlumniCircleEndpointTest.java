@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 脱敏校友圈（D-ALUMNI）：字段白名单、阈值分组、分页计数、权限。
+ * 脱敏校友圈（D-ALUMNI）：字段白名单（含姓名）、毕业日期口径、分页计数、权限。
  *
  * <p>本机数据库里可能已有其他成员导入的名册，因此自建专属学院和专业，
  * 学号统一使用 992 开头的虚构值，所有断言都限定在自己造的学院内。</p>
@@ -190,7 +190,7 @@ class AlumniCircleEndpointTest {
     }
 
     @Test
-    void returnsOnlyEightFieldsForEveryGroup() throws Exception {
+    void returnsFixedFieldsWithNameForEveryGroup() throws Exception {
         mockMvc.perform(get("/api/alumni-circle")
                         .param("collegeId", collegeAId.toString())
                         .param("pageSize", "100")
@@ -215,8 +215,8 @@ class AlumniCircleEndpointTest {
                 .andExpect(jsonPath("$.data.items[4].employerOrSchool").value("示例大学"))
                 .andExpect(jsonPath("$.data.items[4].studyMajor").value("计算机技术"))
                 .andExpect(jsonPath("$.data.items[8].employerOrSchool").value("示例大学"))
-                // D-02：响应里不能出现任何身份字段或日期。
-                .andExpect(jsonPath("$.data.items[0].studentName").doesNotExist())
+                // 2026-12-07 需求变更：返回姓名；学号、内部标识和日期仍然不能出现。
+                .andExpect(jsonPath("$.data.items[0].studentName").value("校友测试甲1"))
                 .andExpect(jsonPath("$.data.items[0].studentNo").doesNotExist())
                 .andExpect(jsonPath("$.data.items[0].studentProfileId").doesNotExist())
                 .andExpect(jsonPath("$.data.items[0].admissionYear").doesNotExist())

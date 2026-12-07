@@ -181,12 +181,14 @@ try {
     Check '校友圈 5 人组：人数' (@($employed.items).Count -eq 5 -and $employed.total -eq 5) `
         "items=$( @($employed.items).Count ), total=$($employed.total)"
     Check '校友圈 5 人组：单位全部展示（D-05）' $allEmployerVisible '全部有值'
-    $fieldCount = @($employed.items[0].PSObject.Properties.Name).Count
-    Check '校友圈返回固定 8 字段（D-02）' ($fieldCount -eq 8) "实际 $fieldCount 个字段"
-    Check '校友圈不含姓名/学号（D-02）' `
-        ((-not $employed.items[0].PSObject.Properties.Name.Contains('studentName')) -and
-         (-not $employed.items[0].PSObject.Properties.Name.Contains('studentNo'))) `
-        '无 studentName / studentNo'
+    $firstAlumnus = $employed.items[0]
+    $fieldCount = @($firstAlumnus.PSObject.Properties.Name).Count
+    Check '校友圈返回固定 9 字段（D-02 需求变更：含姓名）' ($fieldCount -eq 9) "实际 $fieldCount 个字段"
+    $hasAlumniName = (-not [string]::IsNullOrWhiteSpace($firstAlumnus.studentName)) -and
+        ($firstAlumnus.studentName -ne $firstAlumnus.studentNo)
+    Check '校友圈含姓名、不含学号（D-02 需求变更）' `
+        ($hasAlumniName -and (-not $firstAlumnus.PSObject.Properties.Name.Contains('studentNo'))) `
+        "studentName=$($firstAlumnus.studentName)，无 studentNo"
 
     # ------------------------------------------------------------ 7. 分页不影响阈值（D-06）
     $pageOk = $true
@@ -273,7 +275,7 @@ try {
 
     # ------------------------------------------------------------ 10. 分类统计
     $statsAll = (Get-Api $admin '/api/admin/statistics/destinations').data
-    Check '统计全校：12 / 就业7 升学1 未就业1 待确认3' `
+    Check '统计全校：12 / 就业7 升学1 待业1 待确认3' `
         ($statsAll.totalStudents -eq 12 -and (Get-Summary $statsAll) -eq '7/1/1/3 (total 12)') `
         "$($statsAll.totalStudents) 人，$(Get-Summary $statsAll)"
     Check '统计全校：分组合计之和 = 总数（D-15）' ((Get-CountSum $statsAll) -eq $statsAll.totalStudents) `
@@ -303,11 +305,11 @@ try {
 
     # ------------------------------------------------------------ 11. 综合查询（对照）
     $records = (Get-Api $admin '/api/admin/graduate-records?pageSize=100').data
-    Check '综合查询全校 13 人（含未毕业、不含已删档案）' ($records.total -eq 13) "total=$($records.total)"
-    $hasFuture = @($records.items | Where-Object { $_.studentNo -eq '2099000000013' }).Count -eq 1
-    Check '综合查询包含尚未毕业的 T-013' $hasFuture '找到 T-013'
+    Check '综合查询全校 12 人（只含已毕业、不含已删档案）' ($records.total -eq 12) "total=$($records.total)"
+    $hasFuture = @($records.items | Where-Object { $_.studentNo -eq '2099000000013' }).Count -eq 0
+    Check '综合查询不含尚未毕业的 T-013' $hasFuture '未找到 T-013'
     $unconfirmedCount = (Get-Api $admin '/api/admin/graduate-records?destinationType=UNCONFIRMED&pageSize=100').data.total
-    Check '综合查询待确认 4 人（含未毕业 T-013）' ($unconfirmedCount -eq 4) "total=$unconfirmedCount"
+    Check '综合查询待确认 3 人（未毕业不计入）' ($unconfirmedCount -eq 3) "total=$unconfirmedCount"
 
     # ------------------------------------------------------------ 12. 权限
     $adminAlumni = Get-Status $admin '/api/alumni-circle'
@@ -348,7 +350,7 @@ try {
         "分组之和 $(Get-CountSum $statsAfterProfile)"
 
     $recordsAfter = (Get-Api $admin '/api/admin/graduate-records?pageSize=100').data
-    Check '删 T-004 后综合查询降为 12 人' ($recordsAfter.total -eq 12) "total=$($recordsAfter.total)"
+    Check '删 T-004 后综合查询降为 11 人' ($recordsAfter.total -eq 11) "total=$($recordsAfter.total)"
     $alumniAfter = (Get-Api $student '/api/alumni-circle?pageSize=100').data
     Check '删 T-004 后校友圈降为 7 人（9-1-1）' ($alumniAfter.total -eq 7) "total=$($alumniAfter.total)"
 }

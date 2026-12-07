@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ApiError, getColleges, getMajors } from '../api/client'
 import { listGraduateRecords } from '../api/graduateRecords'
 import { DESTINATION_TYPES, destinationTypeLabel } from '../constants/destination'
+import { formatProvinceCity } from '../constants/chinaRegions'
 
 // 综合查询面向管理员，读取全校有效档案并关联当前有效去向。
 // 「待确认」不是真实去向类别，而是「没有当前有效去向」的展示口径。
@@ -169,7 +170,7 @@ onMounted(async () => {
             </td>
             <td>{{ item.employerOrSchool || '—' }}</td>
             <td>{{ item.studyMajor || '—' }}</td>
-            <td>{{ [item.locationProvince, item.locationCity].filter(Boolean).join(' ') || '—' }}</td>
+            <td>{{ formatProvinceCity(item.locationProvince, item.locationCity) || '—' }}</td>
           </tr>
         </tbody>
       </table>
@@ -183,8 +184,8 @@ onMounted(async () => {
       </div>
 
       <p class="table-hint">
-        「待确认」表示该生还没有当前有效去向：从未审核通过，或当前去向已被逻辑删除。
-        本页包含尚未到毕业日期的学生，统计报表另有口径。
+        「待确认」表示该生已到毕业日期但还没有当前有效去向：从未审核通过，或当前去向已被逻辑删除。
+        尚未毕业的学生不出现在本页，与分类统计的口径一致。
       </p>
     </section>
   </main>

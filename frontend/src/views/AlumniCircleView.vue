@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ApiError } from '../api/client'
 import { getAlumniCircleFilters, listAlumniCircle } from '../api/alumni'
 import { DESTINATION_TYPES, destinationTypeLabel } from '../constants/destination'
+import { formatProvinceCity } from '../constants/chinaRegions'
 
 // 校友圈面向学生：只展示已到毕业日期、且已有当前有效去向的校友。
 // 「待确认」（已毕业但没有当前去向）只出现在管理员的统计报表里，不进入本页。
@@ -147,12 +148,13 @@ onMounted(async () => {
       <table v-if="items.length" class="alumni-table">
         <thead>
           <tr>
-            <th>毕业年份</th><th>学院</th><th>专业</th><th>去向</th>
+            <th>姓名</th><th>毕业年份</th><th>学院</th><th>专业</th><th>去向</th>
             <th>单位 / 院校</th><th>升学专业</th><th>省市</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(item, index) in items" :key="index">
+            <td>{{ item.studentName }}</td>
             <td>{{ item.graduationYear }}</td>
             <td>{{ item.collegeName }}</td>
             <td>{{ item.majorName }}</td>
@@ -161,7 +163,7 @@ onMounted(async () => {
             </td>
             <td>{{ item.employerOrSchool || '—' }}</td>
             <td>{{ item.studyMajor || '—' }}</td>
-            <td>{{ [item.locationProvince, item.locationCity].filter(Boolean).join(' ') || '—' }}</td>
+            <td>{{ formatProvinceCity(item.locationProvince, item.locationCity) || '—' }}</td>
           </tr>
         </tbody>
       </table>
@@ -175,7 +177,7 @@ onMounted(async () => {
       </div>
 
       <p class="table-hint">
-        本页只展示已到毕业日期、且已有当前有效去向的校友；不显示姓名、学号和联系方式。
+        本页只展示已到毕业日期、且已有当前有效去向的校友；显示姓名，不显示学号、联系方式和任何日期。
         就业单位或升学院校、升学专业不按人数隐藏，任何组合都正常展示。
       </p>
     </section>

@@ -11,7 +11,7 @@ import {
 import { getStudentProfile } from '../api/studentProfile'
 import { currentUser } from '../auth/session'
 import { PROVINCES, REGIONS } from '../constants/chinaRegions'
-import { DESTINATION_TYPES, destinationTypeLabel } from '../constants/destination'
+import { DESTINATION_TYPES, destinationTypeLabel, isHanOnly } from '../constants/destination'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,11 +37,8 @@ const form = reactive({
   enrollmentDate: '',
 })
 
-const provinceOptions = computed(() => [...PROVINCES].sort((left, right) => left.localeCompare(right, 'zh')))
 const cityOptions = computed(() => (
-  form.locationProvince
-    ? [...(REGIONS[form.locationProvince] ?? [])].sort((left, right) => left.localeCompare(right, 'zh'))
-    : []
+  form.locationProvince ? [...(REGIONS[form.locationProvince] ?? [])] : []
 ))
 
 function onLocationProvinceChange() {
@@ -59,15 +56,13 @@ const canWrite = computed(() => {
   return String(profile.value.collegeId) === String(currentUser.value?.collegeId ?? '')
 })
 
-const formIssue = computed(() => {
-  if (hasPending.value) {
-    return '该学生存在待审核的去向申请，暂不能直接维护当前去向，请先完成审核。'
-  }
-  if (!canWrite.value) {
-    return '只能维护本学院学生的当前去向，当前页面为只读。'
-  }
+// 字段级校验：只在点「保存/新增」时提示，空表单不提前报错。
+const fieldIssue = computed(() => {
   if (form.destinationType === 'EMPLOYED' && !form.employerOrSchool.trim()) {
     return '就业必须填写就业单位。'
+  }
+  if (form.destinationType === 'EMPLOYED' && !isHanOnly(form.employerOrSchool)) {
+    return '就业单位只能填写汉字。'
   }
   if (form.destinationType === 'EMPLOYED' && (!form.locationProvince || !form.locationCity)) {
     return '就业必须选择就业地点。'
@@ -76,8 +71,14 @@ const formIssue = computed(() => {
     if (!form.employerOrSchool.trim()) {
       return '升学必须填写升学院校。'
     }
+    if (!isHanOnly(form.employerOrSchool)) {
+      return '升学院校只能填写汉字。'
+    }
     if (!form.studyMajor.trim()) {
       return '升学必须填写升学专业。'
+    }
+    if (!isHanOnly(form.studyMajor)) {
+      return '升学专业只能填写汉字。'
     }
     if (!form.locationProvince || !form.locationCity) {
       return '升学必须选择升学省市。'
@@ -86,7 +87,14 @@ const formIssue = computed(() => {
   return ''
 })
 
-const canSave = computed(() => !formIssue.value && !saving.value && !deleting.value)
+const formError = ref('')
+const hardBlocked = computed(() => hasPending.value || !canWrite.value)
+const canSave = computed(() => !hardBlocked.value && !saving.value && !deleting.value)
+
+// 用户一开始修改表单，就清掉上一次的错误提示。
+watch(form, () => {
+  formError.value = ''
+})
 
 function describeError(error, fallback) {
   return error instanceof ApiError ? error.message : fallback
@@ -146,6 +154,10 @@ async function refreshState() {
 
 async function save() {
   if (!canSave.value) {
+    return
+  }
+  formError.value = fieldIssue.value
+  if (formError.value) {
     return
   }
   saving.value = true
@@ -329,7 +341,7 @@ onMounted(load)
                   @change="onLocationProvinceChange"
                 >
                   <option value="">选择省份</option>
-                  <option v-for="province in provinceOptions" :key="province" :value="province">
+                  <option v-for="province in PROVINCES" :key="province" :value="province">
                     {{ province }}
                   </option>
                 </select>
@@ -362,6 +374,8 @@ onMounted(load)
             <input v-model="form.enrollmentDate" type="date" :disabled="!canWrite">
           </label>
         </div>
+
+        <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
 
         <p class="muted-copy hint">
           保存后立即生效；删除后学生暂时没有当前有效去向，记录保留用于审计追溯。每次维护都会写入审计（操作人、类型、前后内容、时间）。就业与升学的省市为必填项。
@@ -453,6 +467,12 @@ onMounted(load)
 
 .button-danger:hover:not(:disabled) {
   border-color: #c98d81;
+}
+
+.form-error {
+  margin: 0;
+  color: #a33a2a;
+  font-size: 13px;
 }
 
 .hint {

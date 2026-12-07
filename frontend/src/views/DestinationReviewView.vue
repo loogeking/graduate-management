@@ -198,43 +198,45 @@ onMounted(async () => {
 
       <p v-if="!isSuperAdmin" class="muted-copy scope-hint">学院管理员只显示本学院学生的申请。</p>
 
-      <table v-if="items.length" class="review-table">
-        <thead>
-          <tr>
-            <th>学号</th><th>姓名</th><th>学院</th><th>专业</th><th>毕业日期</th>
-            <th>类别</th><th>单位 / 院校</th><th>地点</th><th>状态</th><th>提交时间</th><th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in items" :key="item.id" :class="{ 'row-pending': item.status === 'PENDING' }">
-            <td>{{ item.studentNo }}</td>
-            <td>{{ item.studentName }}</td>
-            <td>{{ item.collegeName }}</td>
-            <td>{{ item.majorName }}</td>
-            <td>{{ item.graduationDate }}</td>
-            <td>{{ destinationTypeLabel(item.destinationType) }}</td>
-            <td>{{ item.employerOrSchool || '—' }}</td>
-            <td>{{ formatLocation(item.locationProvince, item.locationCity) }}</td>
-            <td>
-              <span class="state-pill" :class="submissionStatusClass(item.status)">
-                {{ submissionStatusLabel(item.status) }}
-              </span>
-            </td>
-            <td>{{ formatDateTime(item.createdAt) }}</td>
-            <td>
-              <template v-if="item.status === 'PENDING'">
-                <button class="text-button" type="button" @click="openReview(item, 'APPROVED')">
-                  通过
-                </button>
-                <button class="text-button text-button-danger" type="button" @click="openReview(item, 'RETURNED')">
-                  退回
-                </button>
-              </template>
-              <span v-else class="muted-copy">已处理</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-if="items.length" class="table-scroll">
+        <table class="review-table">
+          <thead>
+            <tr>
+              <th>学号</th><th>姓名</th><th>学院</th><th>专业</th><th>毕业日期</th>
+              <th>类别</th><th>单位 / 院校</th><th>地点</th><th>状态</th><th>提交时间</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in items" :key="item.id" :class="{ 'row-pending': item.status === 'PENDING' }">
+              <td>{{ item.studentNo }}</td>
+              <td>{{ item.studentName }}</td>
+              <td>{{ item.collegeName }}</td>
+              <td>{{ item.majorName }}</td>
+              <td>{{ item.graduationDate }}</td>
+              <td>{{ destinationTypeLabel(item.destinationType) }}</td>
+              <td>{{ item.employerOrSchool || '—' }}</td>
+              <td>{{ formatLocation(item.locationProvince, item.locationCity) }}</td>
+              <td>
+                <span class="state-pill" :class="submissionStatusClass(item.status)">
+                  {{ submissionStatusLabel(item.status) }}
+                </span>
+              </td>
+              <td>{{ formatDateTime(item.createdAt) }}</td>
+              <td>
+                <template v-if="item.status === 'PENDING'">
+                  <button class="text-button" type="button" @click="openReview(item, 'APPROVED')">
+                    通过
+                  </button>
+                  <button class="text-button text-button-danger" type="button" @click="openReview(item, 'RETURNED')">
+                    退回
+                  </button>
+                </template>
+                <span v-else class="muted-copy">已处理</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p v-else-if="loading" class="empty-state">正在加载审核队列…</p>
       <p v-else class="empty-state">没有符合条件的申请。</p>
 
@@ -343,8 +345,14 @@ onMounted(async () => {
   font-size: 12px;
 }
 
+.table-scroll {
+  overflow-x: auto;
+}
+
 .review-table {
-  width: 100%;
+  /* 内容放得下时铺满卡片；放不下时按单行自然宽度撑开，由外层横向滚动查看 */
+  width: auto;
+  min-width: 100%;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -443,12 +451,5 @@ onMounted(async () => {
 .pill-approved {
   background: #e7f3e4;
   color: #2f6b31;
-}
-
-@media (max-width: 760px) {
-  .review-table {
-    display: block;
-    overflow-x: auto;
-  }
 }
 </style>

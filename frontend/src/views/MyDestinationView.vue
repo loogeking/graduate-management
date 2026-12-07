@@ -12,6 +12,7 @@ import { PROVINCES, REGIONS } from '../constants/chinaRegions'
 import {
   DESTINATION_TYPES,
   destinationTypeLabel,
+  isHanOnly,
   submissionStatusClass,
   submissionStatusLabel,
 } from '../constants/destination'
@@ -46,26 +47,21 @@ const returnedSubmission = computed(
   () => (latestSubmission.value?.status === 'RETURNED' ? latestSubmission.value : null),
 )
 
-const provinceOptions = computed(() => [...PROVINCES].sort((left, right) => left.localeCompare(right, 'zh')))
 const cityOptions = computed(() => (
-  form.locationProvince
-    ? [...(REGIONS[form.locationProvince] ?? [])].sort((left, right) => left.localeCompare(right, 'zh'))
-    : []
+  form.locationProvince ? [...(REGIONS[form.locationProvince] ?? [])] : []
 ))
 
 function onLocationProvinceChange() {
   form.locationCity = cityOptions.value.length === 1 ? cityOptions.value[0] : ''
 }
 
-const clientIssue = computed(() => {
-  if (!eligible.value) {
-    return '尚未达到毕业日期，暂时不能填报毕业去向。'
-  }
-  if (hasPending.value) {
-    return '已有待审核的去向申请，请等待学院管理员审核。审核期间不能重复提交。'
-  }
+// 字段级校验：只在点「提交申请」时提示，空表单不提前报错。
+const fieldIssue = computed(() => {
   if (form.destinationType === 'EMPLOYED' && !form.employerOrSchool.trim()) {
     return '就业必须填写就业单位。'
+  }
+  if (form.destinationType === 'EMPLOYED' && !isHanOnly(form.employerOrSchool)) {
+    return '就业单位只能填写汉字。'
   }
   if (form.destinationType === 'EMPLOYED' && (!form.locationProvince || !form.locationCity)) {
     return '就业必须选择就业地点。'
@@ -74,8 +70,14 @@ const clientIssue = computed(() => {
     if (!form.employerOrSchool.trim()) {
       return '升学必须填写升学院校。'
     }
+    if (!isHanOnly(form.employerOrSchool)) {
+      return '升学院校只能填写汉字。'
+    }
     if (!form.studyMajor.trim()) {
       return '升学必须填写升学专业。'
+    }
+    if (!isHanOnly(form.studyMajor)) {
+      return '升学专业只能填写汉字。'
     }
     if (!form.locationProvince || !form.locationCity) {
       return '升学必须选择升学省市。'
@@ -84,7 +86,14 @@ const clientIssue = computed(() => {
   return ''
 })
 
-const canSubmit = computed(() => !clientIssue.value && !submitting.value)
+const formError = ref('')
+const hardBlocked = computed(() => !eligible.value || hasPending.value)
+const canSubmit = computed(() => !hardBlocked.value && !submitting.value)
+
+// 用户一开始修改表单，就清掉上一次的错误提示。
+watch(form, () => {
+  formError.value = ''
+})
 
 // 切换类别时清理已经失效的类别字段，和服务端 DestinationFieldRules 的规则保持一致。
 watch(() => form.destinationType, (type) => {
@@ -155,6 +164,10 @@ async function loadSubmissions() {
 
 async function submit() {
   if (!canSubmit.value) {
+    return
+  }
+  formError.value = fieldIssue.value
+  if (formError.value) {
     return
   }
   submitting.value = true
@@ -335,7 +348,7 @@ onMounted(load)
                   @change="onLocationProvinceChange"
                 >
                   <option value="">选择省份</option>
-                  <option v-for="province in provinceOptions" :key="province" :value="province">
+                  <option v-for="province in PROVINCES" :key="province" :value="province">
                     {{ province }}
                   </option>
                 </select>
@@ -378,6 +391,8 @@ onMounted(load)
             待业不保存单位、院校、专业、地点和日期；从其他类别切换过来时，这些字段会被清空。
           </p>
         </div>
+
+        <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
 
         <p class="muted-copy hint">
           前端先检查必填项，服务端会用同一套规则再次校验；直接调用接口也不能绕过字段规则。
@@ -460,6 +475,12 @@ onMounted(load)
   grid-column: 1 / -1;
   margin: 0;
   font-size: 12px;
+}
+
+.form-error {
+  margin: 0;
+  color: #a33a2a;
+  font-size: 13px;
 }
 
 .hint {

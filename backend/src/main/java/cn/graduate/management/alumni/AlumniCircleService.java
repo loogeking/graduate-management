@@ -20,12 +20,12 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * 脱敏校友圈：只给学生看「同届同学去哪儿了」，不暴露任何身份字段。
+ * 脱敏校友圈：只给学生看「同届同学去哪儿了」，返回姓名，但不暴露学号、联系方式等身份字段。
  *
  * <p>数据来源与综合查询共用 {@link GraduateRecordQueryService}，当前去向仍由
  * {@code CurrentDestinationReader} 读取；本服务只读，不写库。</p>
  *
- * <p>脱敏只做「字段收敛」：不返回姓名、学号、联系方式和任何日期。
+ * <p>脱敏只做「字段收敛」：返回姓名，但不返回学号、联系方式和任何日期（2026-12-07 需求变更）。
  * 就业单位/升学院校与升学专业按需求不做人数阈值隐藏，任何分组的返回内容都一致。</p>
  */
 @Service
@@ -138,6 +138,7 @@ public class AlumniCircleService {
 
     private AlumniCircleItem toItem(GraduateRecord record) {
         return new AlumniCircleItem(
+                record.studentName(),
                 record.graduationYear(),
                 record.collegeName(),
                 record.majorName(),

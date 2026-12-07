@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 校友圈：学生查看同届同学的脱敏去向。
+ * 校友圈：学生查看同届同学的姓名与脱敏去向。
  *
  * <p>权限只到「已登录学生」。是否到达毕业日期不影响访问权限（未毕业学生也能浏览），
  * 但未毕业的学生不会出现在列表里。</p>

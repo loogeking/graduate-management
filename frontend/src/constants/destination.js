@@ -27,3 +27,10 @@ export function submissionStatusClass(value) {
     APPROVED: 'pill-approved',
   }[value] ?? ''
 }
+
+// 单位/院校、升学专业只接受汉字，与服务端 DestinationFieldRules 的规则保持一致。
+const HAN_ONLY_PATTERN = /^[\u3400-\u4dbf\u4e00-\u9fff]+$/
+
+export function isHanOnly(value) {
+  return HAN_ONLY_PATTERN.test((value || '').trim())
+}

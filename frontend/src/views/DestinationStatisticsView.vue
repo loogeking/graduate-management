@@ -124,7 +124,7 @@ onMounted(async () => {
           <strong>{{ summary.furtherStudy }}</strong>
         </div>
         <div class="summary-item">
-          <span class="summary-label">未就业</span>
+          <span class="summary-label">待业</span>
           <strong>{{ summary.unemployed }}</strong>
         </div>
         <div class="summary-item">
@@ -141,7 +141,7 @@ onMounted(async () => {
         <thead>
           <tr>
             <th>学院</th><th>专业</th><th>毕业年份</th><th>就业</th>
-            <th>升学</th><th>未就业</th><th>待确认</th><th>合计</th>
+            <th>升学</th><th>待业</th><th>待确认</th><th>合计</th>
           </tr>
         </thead>
         <tbody>
@@ -158,7 +158,9 @@ onMounted(async () => {
         </tbody>
         <tfoot>
           <tr>
-            <td colspan="3">合计</td>
+            <td>合计</td>
+            <td></td>
+            <td></td>
             <td>{{ summary.employed }}</td>
             <td>{{ summary.furtherStudy }}</td>
             <td>{{ summary.unemployed }}</td>

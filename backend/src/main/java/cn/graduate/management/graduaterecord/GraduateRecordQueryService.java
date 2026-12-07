@@ -10,8 +10,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +37,11 @@ public class GraduateRecordQueryService {
 
     private static final Set<String> DESTINATION_TYPES =
             Set.of("EMPLOYED", "FURTHER_STUDY", "UNEMPLOYED");
+
+    /** 综合查询默认排序的去向类别顺序，最后是「待确认」（没有当前有效去向）。 */
+    private static final List<String> DESTINATION_ORDER =
+            List.of("EMPLOYED", "FURTHER_STUDY", "UNEMPLOYED");
+    private static final int UNCONFIRMED_RANK = DESTINATION_ORDER.size();
 
     private static final String PROFILE_SELECT = """
             SELECT p.id,
@@ -70,17 +77,27 @@ public class GraduateRecordQueryService {
 
     private final JdbcTemplate jdbcTemplate;
     private final CurrentDestinationReader currentDestinationReader;
+    private final Clock clock;
 
     public GraduateRecordQueryService(
             JdbcTemplate jdbcTemplate,
-            CurrentDestinationReader currentDestinationReader
+            CurrentDestinationReader currentDestinationReader,
+            Clock clock
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.currentDestinationReader = currentDestinationReader;
+        this.clock = clock;
     }
 
     /**
-     * 全校综合查询：分页返回「档案 + 当前有效去向」，学院管理员与超级管理员都可读取全校。
+     * 全校综合查询：分页返回「已到毕业日期的有效档案 + 当前有效去向」，学院管理员与超级管理员都可读取全校。
+     *
+     * <p>尚未到毕业日期的学生不出现在台账里（2026-12-07 口径变更）：他们没有当前去向时
+     * 会被标成「待确认」，而统计口径本来就不计入未毕业学生，两边会对不上。</p>
+     *
+     * <p>默认排序（2026-12-07 需求）：先按去向类别「就业 → 升学 → 待业 → 待确认」，
+     * 同一类别内按毕业年份倒序（晚一届在前），再按学号、内部 id 保证翻页稳定。
+     * 当前去向只能经 {@link CurrentDestinationReader} 读取，所以排序在内存里完成。</p>
      */
     public PageData<GraduateRecord> list(
             CurrentUserPrincipal currentUser,
@@ -96,36 +113,25 @@ public class GraduateRecordQueryService {
                 ? DEFAULT_PAGE_SIZE
                 : Math.min(pageSize, MAX_PAGE_SIZE);
 
-        // 去向类别不是 STUDENT_PROFILE 的列，且当前去向只能经 CurrentDestinationReader 读取，
-        // 所以先在库里筛出候选档案 id，再按去向类别过滤，最后只取当前页的完整行。
-        List<Long> candidateIds = findMatchingProfileIds(query);
-        Map<Long, CurrentDestinationData> currentByStudent = loadCurrentDestinations(candidateIds);
-        List<Long> matchedIds = candidateIds.stream()
-                .filter(id -> matchesDestinationType(currentByStudent.get(id), destinationType))
+        // 先取「已到毕业日期」的有效档案，再用 CurrentDestinationReader 补齐当前去向；
+        // 过滤后在内存里排序、分页——去向类别不是 STUDENT_PROFILE 的列，无法直接写进 SQL 排序。
+        List<ProfileRow> rows = findProfiles(query, LocalDate.now(clock));
+        Map<Long, CurrentDestinationData> currentByStudent =
+                loadCurrentDestinations(rows.stream().map(ProfileRow::id).toList());
+
+        List<ProfileRow> matchedRows = rows.stream()
+                .filter(row -> matchesDestinationType(currentByStudent.get(row.id()), destinationType))
+                .sorted(destinationOrder(currentByStudent))
                 .toList();
 
-        long total = matchedIds.size();
+        long total = matchedRows.size();
         long offset = (long) (normalizedPage - 1) * normalizedPageSize;
         int fromIndex = (int) Math.min(offset, total);
         int toIndex = (int) Math.min(offset + normalizedPageSize, total);
-        List<Long> pageIds = matchedIds.subList(fromIndex, toIndex);
 
-        if (pageIds.isEmpty()) {
-            return new PageData<>(normalizedPage, normalizedPageSize, total, List.of());
-        }
-
-        Map<Long, ProfileRow> profileById = new LinkedHashMap<>();
-        for (ProfileRow row : findProfilesByIds(pageIds)) {
-            profileById.put(row.id(), row);
-        }
-
-        List<GraduateRecord> items = new ArrayList<>(pageIds.size());
-        for (Long id : pageIds) {
-            ProfileRow row = profileById.get(id);
-            if (row != null) {
-                items.add(toRecord(row, currentByStudent.get(id)));
-            }
-        }
+        List<GraduateRecord> items = matchedRows.subList(fromIndex, toIndex).stream()
+                .map(row -> toRecord(row, currentByStudent.get(row.id())))
+                .toList();
 
         return new PageData<>(normalizedPage, normalizedPageSize, total, items);
     }
@@ -155,30 +161,48 @@ public class GraduateRecordQueryService {
         return graduationDate != null && today != null && !graduationDate.isAfter(today);
     }
 
-    private List<Long> findMatchingProfileIds(GraduateRecordQuery query) {
-        Condition condition = buildCondition(query);
-        return jdbcTemplate.query(
-                "SELECT p.id FROM STUDENT_PROFILE p" + condition.sql() + ORDER_BY,
-                (resultSet, rowNumber) -> resultSet.getLong("id"),
-                condition.parameters().toArray()
-        );
+    /**
+     * 综合查询默认排序：去向类别（就业 → 升学 → 待业 → 待确认）→ 毕业年份倒序 → 学号 → 内部 id。
+     */
+    private Comparator<ProfileRow> destinationOrder(Map<Long, CurrentDestinationData> currentByStudent) {
+        return Comparator
+                .comparingInt((ProfileRow row) -> destinationRank(currentByStudent.get(row.id())))
+                .thenComparing(ProfileRow::graduationYear, Comparator.reverseOrder())
+                .thenComparing(ProfileRow::studentNo)
+                .thenComparing(ProfileRow::id);
     }
 
+    private static int destinationRank(CurrentDestinationData current) {
+        if (current == null) {
+            return UNCONFIRMED_RANK;
+        }
+        int index = DESTINATION_ORDER.indexOf(current.destinationType());
+        return index >= 0 ? index : UNCONFIRMED_RANK;
+    }
+
+    /**
+     * 档案查询。{@code graduationCutoff} 不为空时只取「已到毕业日期」的档案：
+     * {@link #list} 传当天日期；{@link #loadAll} 不传，由校友圈和统计各自决定毕业日期口径。
+     */
     private List<ProfileRow> findProfiles(GraduateRecordQuery query) {
-        Condition condition = buildCondition(query);
-        return jdbcTemplate.query(
-                PROFILE_SELECT + condition.sql() + ORDER_BY,
-                ROW_MAPPER,
-                condition.parameters().toArray()
-        );
+        return findProfiles(query, null);
     }
 
-    private List<ProfileRow> findProfilesByIds(List<Long> ids) {
-        String placeholders = String.join(", ", ids.stream().map(id -> "?").toList());
+    private List<ProfileRow> findProfiles(GraduateRecordQuery query, LocalDate graduationCutoff) {
+        Condition condition = buildCondition(query);
+        if (graduationCutoff == null) {
+            return jdbcTemplate.query(
+                    PROFILE_SELECT + condition.sql() + ORDER_BY,
+                    ROW_MAPPER,
+                    condition.parameters().toArray()
+            );
+        }
+        List<Object> parameters = new ArrayList<>(condition.parameters());
+        parameters.add(graduationCutoff);
         return jdbcTemplate.query(
-                PROFILE_SELECT + " WHERE p.id IN (" + placeholders + ")",
+                PROFILE_SELECT + condition.sql() + " AND p.graduation_date <= ?" + ORDER_BY,
                 ROW_MAPPER,
-                ids.toArray()
+                parameters.toArray()
         );
     }
 

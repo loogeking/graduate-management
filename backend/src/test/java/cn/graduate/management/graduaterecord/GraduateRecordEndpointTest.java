@@ -25,6 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 全校综合查询（D-QUERY）：档案与当前有效去向并联、全校读取、筛选与权限。
  *
+ * <p>2026-12-07 口径变更：台账只列已到毕业日期的学生，尚未毕业的不出现。</p>
+ *
  * <p>本机数据库里可能已经存在其他成员导入的真实名册，因此本测试自建专属学院和专业，
  * 所有断言都限定在这两个学院内，不依赖全库总量。学号统一使用 991 开头的虚构值。</p>
  */
@@ -86,7 +88,7 @@ class GraduateRecordEndpointTest {
         insertStudent(OTHER_COLLEGE_LOGIN, OTHER_COLLEGE_NO, "会计综合生", collegeBId, majorBId,
                 LocalDate.of(2024, 6, 30), false);
         insertStudent(FUTURE_LOGIN, FUTURE_NO, "综合查询生丁", collegeAId, majorAId,
-                LocalDate.of(2027, 6, 30), false);
+                LocalDate.now().plusYears(1), false);
         insertStudent(DELETED_LOGIN, DELETED_NO, "综合查询生戊", collegeAId, majorAId,
                 LocalDate.of(2026, 6, 30), true);
 
@@ -110,22 +112,20 @@ class GraduateRecordEndpointTest {
                 .andExpect(jsonPath("$.code").value("OK"))
                 .andExpect(jsonPath("$.data.page").value(1))
                 .andExpect(jsonPath("$.data.pageSize").value(20))
-                // 已删除档案被排除，剩下毕业日期为 2027、2026-06-30、2026-05-31 的三名有效学生。
-                .andExpect(jsonPath("$.data.total").value(3))
-                .andExpect(jsonPath("$.data.items.length()").value(3))
-                .andExpect(jsonPath("$.data.items[0].studentNo").value(FUTURE_NO))
-                .andExpect(jsonPath("$.data.items[0].hasCurrentDestination").value(false))
-                .andExpect(jsonPath("$.data.items[1].studentNo").value(EMPLOYED_NO))
-                .andExpect(jsonPath("$.data.items[1].hasCurrentDestination").value(true))
-                .andExpect(jsonPath("$.data.items[1].destinationType").value("EMPLOYED"))
-                .andExpect(jsonPath("$.data.items[1].employerOrSchool").value("示例科技公司"))
-                .andExpect(jsonPath("$.data.items[1].locationProvince").value("江西省"))
-                .andExpect(jsonPath("$.data.items[1].graduationYear").value(2026))
-                .andExpect(jsonPath("$.data.items[1].collegeName").value(COLLEGE_A_NAME))
-                .andExpect(jsonPath("$.data.items[1].majorName").value("综合测试专业甲"))
-                .andExpect(jsonPath("$.data.items[2].studentNo").value(NO_DESTINATION_NO))
-                .andExpect(jsonPath("$.data.items[2].hasCurrentDestination").value(false))
-                .andExpect(jsonPath("$.data.items[2].destinationType").doesNotExist());
+                // 已删除档案被排除，尚未毕业的 FUTURE 也被排除，剩下毕业日期为 2026-06-30、2026-05-31 的两名已毕业学生。
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].studentNo").value(EMPLOYED_NO))
+                .andExpect(jsonPath("$.data.items[0].hasCurrentDestination").value(true))
+                .andExpect(jsonPath("$.data.items[0].destinationType").value("EMPLOYED"))
+                .andExpect(jsonPath("$.data.items[0].employerOrSchool").value("示例科技公司"))
+                .andExpect(jsonPath("$.data.items[0].locationProvince").value("江西省"))
+                .andExpect(jsonPath("$.data.items[0].graduationYear").value(2026))
+                .andExpect(jsonPath("$.data.items[0].collegeName").value(COLLEGE_A_NAME))
+                .andExpect(jsonPath("$.data.items[0].majorName").value("综合测试专业甲"))
+                .andExpect(jsonPath("$.data.items[1].studentNo").value(NO_DESTINATION_NO))
+                .andExpect(jsonPath("$.data.items[1].hasCurrentDestination").value(false))
+                .andExpect(jsonPath("$.data.items[1].destinationType").doesNotExist());
     }
 
     @Test
@@ -148,7 +148,7 @@ class GraduateRecordEndpointTest {
                         .param("collegeId", collegeAId.toString())
                         .session(login(SUPER_LOGIN)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(3));
+                .andExpect(jsonPath("$.data.total").value(2));
     }
 
     @Test
@@ -182,11 +182,19 @@ class GraduateRecordEndpointTest {
 
         mockMvc.perform(get("/api/admin/graduate-records")
                         .param("collegeId", collegeAId.toString())
-                        .param("keyword", FUTURE_NO)
+                        .param("keyword", EMPLOYED_NO)
                         .session(login(ADMIN_LOGIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
-                .andExpect(jsonPath("$.data.items[0].studentNo").value(FUTURE_NO));
+                .andExpect(jsonPath("$.data.items[0].studentNo").value(EMPLOYED_NO));
+
+        // 尚未毕业的学生不在台账里，按学号也搜不到。
+        mockMvc.perform(get("/api/admin/graduate-records")
+                        .param("collegeId", collegeAId.toString())
+                        .param("keyword", FUTURE_NO)
+                        .session(login(ADMIN_LOGIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
     }
 
     @Test
@@ -199,15 +207,14 @@ class GraduateRecordEndpointTest {
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.items[0].studentNo").value(EMPLOYED_NO));
 
-        // 待确认：没有当前有效去向的学生（含尚未审核通过首次申请的）。
+        // 待确认：已到毕业日期、但没有当前有效去向的学生（含尚未审核通过首次申请的）。
         mockMvc.perform(get("/api/admin/graduate-records")
                         .param("collegeId", collegeAId.toString())
                         .param("destinationType", "UNCONFIRMED")
                         .session(login(ADMIN_LOGIN)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(2))
-                .andExpect(jsonPath("$.data.items[0].studentNo").value(FUTURE_NO))
-                .andExpect(jsonPath("$.data.items[1].studentNo").value(NO_DESTINATION_NO));
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].studentNo").value(NO_DESTINATION_NO));
     }
 
     @Test
@@ -220,35 +227,83 @@ class GraduateRecordEndpointTest {
     }
 
     @Test
+    void ordersByDestinationCategoryThenGraduationYearDesc() throws Exception {
+        // 单独一个学院，验证默认排序：就业 → 升学 → 待业 → 待确认，同类别内毕业年份倒序。
+        Long collegeCId = insertCollege("DQC", "综合测试学院丙");
+        Long majorCId = insertMajor("DQMC", "综合测试专业丙", collegeCId);
+
+        insertStudent("handoff-record-s6", "9910000000006", "排序生甲", collegeCId, majorCId,
+                LocalDate.of(2024, 6, 30), false);
+        insertCurrentDestination("9910000000006", "EMPLOYED", "甲公司", null, "江西省", "南昌市");
+        insertStudent("handoff-record-s7", "9910000000007", "排序生乙", collegeCId, majorCId,
+                LocalDate.of(2026, 6, 30), false);
+        insertCurrentDestination("9910000000007", "EMPLOYED", "乙公司", null, "江西省", "南昌市");
+        insertStudent("handoff-record-s8", "9910000000008", "排序生丙", collegeCId, majorCId,
+                LocalDate.of(2025, 6, 30), false);
+        insertCurrentDestination("9910000000008", "FURTHER_STUDY", "示例大学", "软件工程", "江西省", "南昌市");
+        insertStudent("handoff-record-s9", "9910000000009", "排序生丁", collegeCId, majorCId,
+                LocalDate.of(2026, 6, 30), false);
+        insertCurrentDestination("9910000000009", "UNEMPLOYED", null, null, null, null);
+        insertStudent("handoff-record-s10", "9910000000010", "排序生戊", collegeCId, majorCId,
+                LocalDate.of(2023, 6, 30), false);
+        insertCurrentDestination("9910000000010", "UNEMPLOYED", null, null, null, null);
+        // 待确认：没有当前有效去向，毕业年份再晚也排最后。
+        insertStudent("handoff-record-s11", "9910000000011", "排序生己", collegeCId, majorCId,
+                LocalDate.of(2026, 6, 30), false);
+
+        mockMvc.perform(get("/api/admin/graduate-records")
+                        .param("collegeId", collegeCId.toString())
+                        .param("pageSize", "100")
+                        .session(login(ADMIN_LOGIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(6))
+                // 就业：2026 在 2024 前面。
+                .andExpect(jsonPath("$.data.items[0].studentNo").value("9910000000007"))
+                .andExpect(jsonPath("$.data.items[0].graduationYear").value(2026))
+                .andExpect(jsonPath("$.data.items[1].studentNo").value("9910000000006"))
+                .andExpect(jsonPath("$.data.items[1].graduationYear").value(2024))
+                // 升学。
+                .andExpect(jsonPath("$.data.items[2].studentNo").value("9910000000008"))
+                .andExpect(jsonPath("$.data.items[2].destinationType").value("FURTHER_STUDY"))
+                // 待业：2026 在 2023 前面。
+                .andExpect(jsonPath("$.data.items[3].studentNo").value("9910000000009"))
+                .andExpect(jsonPath("$.data.items[3].graduationYear").value(2026))
+                .andExpect(jsonPath("$.data.items[4].studentNo").value("9910000000010"))
+                .andExpect(jsonPath("$.data.items[4].destinationType").value("UNEMPLOYED"))
+                // 待确认最后。
+                .andExpect(jsonPath("$.data.items[5].studentNo").value("9910000000011"))
+                .andExpect(jsonPath("$.data.items[5].hasCurrentDestination").value(false));
+    }
+
+    @Test
     void paginatesWithStableOrderAndKeepsTotal() throws Exception {
         mockMvc.perform(get("/api/admin/graduate-records")
                         .param("collegeId", collegeAId.toString())
                         .param("page", "1")
-                        .param("pageSize", "2")
+                        .param("pageSize", "1")
                         .session(login(ADMIN_LOGIN)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(3))
-                .andExpect(jsonPath("$.data.items.length()").value(2))
-                .andExpect(jsonPath("$.data.items[0].studentNo").value(FUTURE_NO))
-                .andExpect(jsonPath("$.data.items[1].studentNo").value(EMPLOYED_NO));
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].studentNo").value(EMPLOYED_NO));
 
         mockMvc.perform(get("/api/admin/graduate-records")
                         .param("collegeId", collegeAId.toString())
                         .param("page", "2")
-                        .param("pageSize", "2")
+                        .param("pageSize", "1")
                         .session(login(ADMIN_LOGIN)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].studentNo").value(NO_DESTINATION_NO));
 
         mockMvc.perform(get("/api/admin/graduate-records")
                         .param("collegeId", collegeAId.toString())
                         .param("page", "3")
-                        .param("pageSize", "2")
+                        .param("pageSize", "1")
                         .session(login(ADMIN_LOGIN)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.items.length()").value(0));
     }
 
