@@ -33,8 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>造数刻意排出固定顺序：毕业日期相同的两组按学号升序，</p>
  * <ul>
- *   <li>专业一：4 人就业（不足 5 人，应隐藏单位与升学专业）</li>
- *   <li>专业二：5 人升学（达到 5 人，应展示院校与专业）</li>
+ *   <li>专业一：4 人就业（人数不再影响返回内容，单位照常展示）</li>
+ *   <li>专业二：5 人升学（院校与专业照常展示）</li>
  *   <li>专业三：学院乙 2 人就业（用于验证学院筛选）</li>
  * </ul>
  */
@@ -93,7 +93,7 @@ class AlumniCircleEndpointTest {
         insertUser(ADMIN_LOGIN, "ADMIN", collegeAId);
         insertUser(SUPER_LOGIN, "SUPER_ADMIN", null);
 
-        // 不足 5 人的就业组：单位与升学专业都应被隐藏。
+        // 不足 5 人的就业组：单位同样展示（人数阈值已取消）。
         for (int index = 1; index <= 4; index++) {
             insertStudent(
                     "handoff-alumni-s10" + index,
@@ -107,7 +107,7 @@ class AlumniCircleEndpointTest {
             insertCurrentDestination(studentNo("01", index), "EMPLOYED", "四人小组公司", null);
         }
 
-        // 刚好 5 人的升学组：院校与专业都应展示。
+        // 刚好 5 人的升学组：院校与专业照常展示。
         for (int index = 1; index <= 5; index++) {
             insertStudent(
                     "handoff-alumni-s20" + index,
@@ -190,7 +190,7 @@ class AlumniCircleEndpointTest {
     }
 
     @Test
-    void returnsOnlyEightFieldsAndMasksGroupsBelowThreshold() throws Exception {
+    void returnsOnlyEightFieldsForEveryGroup() throws Exception {
         mockMvc.perform(get("/api/alumni-circle")
                         .param("collegeId", collegeAId.toString())
                         .param("pageSize", "100")
@@ -200,16 +200,17 @@ class AlumniCircleEndpointTest {
                 // 学院甲：4 人就业组 + 5 人升学组 + 1 名待审学生，共 10 人。
                 .andExpect(jsonPath("$.data.total").value(10))
                 .andExpect(jsonPath("$.data.items.length()").value(10))
-                // 4 人组：单位被隐藏，但省市保留。
+                // 4 人组也照常展示单位（人数阈值已取消）。
                 .andExpect(jsonPath("$.data.items[0].graduationYear").value(2025))
                 .andExpect(jsonPath("$.data.items[0].collegeName").value(COLLEGE_A_NAME))
                 .andExpect(jsonPath("$.data.items[0].majorName").value(MAJOR_A1_NAME))
                 .andExpect(jsonPath("$.data.items[0].destinationType").value("EMPLOYED"))
-                .andExpect(jsonPath("$.data.items[0].employerOrSchool").doesNotExist())
+                .andExpect(jsonPath("$.data.items[0].employerOrSchool").value("四人小组公司"))
+                // 就业类的升学专业本来就没有值。
                 .andExpect(jsonPath("$.data.items[0].studyMajor").doesNotExist())
                 .andExpect(jsonPath("$.data.items[0].locationProvince").value("江西省"))
                 .andExpect(jsonPath("$.data.items[0].locationCity").value("南昌市"))
-                // 5 人组：第 5 个人（items[4]）开始展示院校和专业。
+                // 5 人组：院校和专业照常展示。
                 .andExpect(jsonPath("$.data.items[4].destinationType").value("FURTHER_STUDY"))
                 .andExpect(jsonPath("$.data.items[4].employerOrSchool").value("示例大学"))
                 .andExpect(jsonPath("$.data.items[4].studyMajor").value("计算机技术"))
@@ -223,8 +224,8 @@ class AlumniCircleEndpointTest {
     }
 
     @Test
-    void paginationStillCountsTheWholeGroup() throws Exception {
-        // 每页 2 条，但阈值仍按 9 人（4 人组 + 5 人组）全量计算。
+    void paginationKeepsStableOrderAndShowsEmployer() throws Exception {
+        // 每页 2 条：翻页顺序稳定，单位在所有页都照常展示。
         mockMvc.perform(get("/api/alumni-circle")
                         .param("collegeId", collegeAId.toString())
                         .param("page", "1")
@@ -233,8 +234,8 @@ class AlumniCircleEndpointTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(10))
                 .andExpect(jsonPath("$.data.items.length()").value(2))
-                .andExpect(jsonPath("$.data.items[0].employerOrSchool").doesNotExist())
-                .andExpect(jsonPath("$.data.items[1].employerOrSchool").doesNotExist());
+                .andExpect(jsonPath("$.data.items[0].employerOrSchool").value("四人小组公司"))
+                .andExpect(jsonPath("$.data.items[1].employerOrSchool").value("四人小组公司"));
 
         mockMvc.perform(get("/api/alumni-circle")
                         .param("collegeId", collegeAId.toString())
@@ -243,10 +244,10 @@ class AlumniCircleEndpointTest {
                         .session(login("handoff-alumni-s101")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(10))
-                .andExpect(jsonPath("$.data.items[0].employerOrSchool").doesNotExist())
-                .andExpect(jsonPath("$.data.items[1].employerOrSchool").doesNotExist());
+                .andExpect(jsonPath("$.data.items[0].employerOrSchool").value("四人小组公司"))
+                .andExpect(jsonPath("$.data.items[1].employerOrSchool").value("四人小组公司"));
 
-        // 第 3 页只放得下 5 人组的前两条，仍然必须展示院校与专业。
+        // 第 3 页进入 5 人升学组。
         mockMvc.perform(get("/api/alumni-circle")
                         .param("collegeId", collegeAId.toString())
                         .param("page", "3")
@@ -257,7 +258,7 @@ class AlumniCircleEndpointTest {
                 .andExpect(jsonPath("$.data.items[0].employerOrSchool").value("示例大学"))
                 .andExpect(jsonPath("$.data.items[1].employerOrSchool").value("示例大学"));
 
-        // 最后一页：5 人组的第 5 个人（仍然展示）+ 待审学生（1 人组，隐藏）。
+        // 最后一页：5 人组的最后一人 + 待审学生，两者都照常展示。
         mockMvc.perform(get("/api/alumni-circle")
                         .param("collegeId", collegeAId.toString())
                         .param("page", "5")
@@ -266,7 +267,7 @@ class AlumniCircleEndpointTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(2))
                 .andExpect(jsonPath("$.data.items[0].employerOrSchool").value("示例大学"))
-                .andExpect(jsonPath("$.data.items[1].employerOrSchool").doesNotExist());
+                .andExpect(jsonPath("$.data.items[1].employerOrSchool").value("原单位"));
 
         mockMvc.perform(get("/api/alumni-circle")
                         .param("collegeId", collegeAId.toString())
@@ -279,7 +280,7 @@ class AlumniCircleEndpointTest {
     }
 
     @Test
-    void deletingOneCurrentDestinationLowersGroupFromFiveToFour() throws Exception {
+    void deletingOneCurrentDestinationRemovesItFromTheList() throws Exception {
         mockMvc.perform(get("/api/alumni-circle")
                         .param("majorId", majorA2Id.toString())
                         .session(login("handoff-alumni-s101")))
@@ -288,7 +289,7 @@ class AlumniCircleEndpointTest {
                 .andExpect(jsonPath("$.data.items[0].employerOrSchool").value("示例大学"))
                 .andExpect(jsonPath("$.data.items[0].studyMajor").value("计算机技术"));
 
-        // 模拟管理员逻辑删除其中一条当前去向。
+        // 模拟管理员逻辑删除其中一条当前去向：该学生退出校友圈，人数降为 4。
         jdbcTemplate.update(
                 """
                 UPDATE CURRENT_DESTINATION SET deleted_at = NOW()
@@ -304,8 +305,9 @@ class AlumniCircleEndpointTest {
                 .andExpect(jsonPath("$.data.total").value(4))
                 .andExpect(jsonPath("$.data.items.length()").value(4))
                 .andExpect(jsonPath("$.data.items[0].destinationType").value("FURTHER_STUDY"))
-                .andExpect(jsonPath("$.data.items[0].employerOrSchool").doesNotExist())
-                .andExpect(jsonPath("$.data.items[0].studyMajor").doesNotExist());
+                // 人数变化不影响单位与专业的展示。
+                .andExpect(jsonPath("$.data.items[0].employerOrSchool").value("示例大学"))
+                .andExpect(jsonPath("$.data.items[0].studyMajor").value("计算机技术"));
     }
 
     @Test

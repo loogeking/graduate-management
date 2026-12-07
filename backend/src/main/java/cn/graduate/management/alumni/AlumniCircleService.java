@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,15 +25,11 @@ import java.util.TreeSet;
  * <p>数据来源与综合查询共用 {@link GraduateRecordQueryService}，当前去向仍由
  * {@code CurrentDestinationReader} 读取；本服务只读，不写库。</p>
  *
- * <p><strong>脱敏顺序不能变</strong>：先取筛选后的全部记录 → 按
- * 学院、专业、毕业年份、去向类别分组计数 → 排序 → 切当前页 → 再对当前页逐条掩码。
- * 如果先分页再计数，或只统计当前页，每页人数一变阈值就失效（D-06）。</p>
+ * <p>脱敏只做「字段收敛」：不返回姓名、学号、联系方式和任何日期。
+ * 就业单位/升学院校与升学专业按需求不做人数阈值隐藏，任何分组的返回内容都一致。</p>
  */
 @Service
 public class AlumniCircleService {
-
-    /** 同一组合人数少于此值时隐藏就业单位或升学院校。 */
-    public static final int ALUMNI_MASK_THRESHOLD = 5;
 
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final int MAX_PAGE_SIZE = 100;
@@ -68,7 +63,6 @@ public class AlumniCircleService {
                 : Math.min(pageSize, MAX_PAGE_SIZE);
 
         List<GraduateRecord> alumni = loadAlumni(query, destinationType);
-        Map<GroupKey, Long> groupCounts = countByGroup(alumni);
 
         long total = alumni.size();
         long offset = (long) (normalizedPage - 1) * normalizedPageSize;
@@ -76,7 +70,7 @@ public class AlumniCircleService {
         int toIndex = (int) Math.min(offset + normalizedPageSize, total);
 
         List<AlumniCircleItem> items = alumni.subList(fromIndex, toIndex).stream()
-                .map(record -> toItem(record, groupCounts.getOrDefault(GroupKey.of(record), 0L)))
+                .map(this::toItem)
                 .toList();
 
         return new PageData<>(normalizedPage, normalizedPageSize, total, items);
@@ -142,23 +136,14 @@ public class AlumniCircleService {
                 .toList();
     }
 
-    private Map<GroupKey, Long> countByGroup(List<GraduateRecord> alumni) {
-        Map<GroupKey, Long> counts = new HashMap<>();
-        for (GraduateRecord record : alumni) {
-            counts.merge(GroupKey.of(record), 1L, Long::sum);
-        }
-        return counts;
-    }
-
-    private AlumniCircleItem toItem(GraduateRecord record, long groupCount) {
-        boolean masked = groupCount < ALUMNI_MASK_THRESHOLD;
+    private AlumniCircleItem toItem(GraduateRecord record) {
         return new AlumniCircleItem(
                 record.graduationYear(),
                 record.collegeName(),
                 record.majorName(),
                 record.destinationType(),
-                masked ? null : record.employerOrSchool(),
-                masked ? null : record.studyMajor(),
+                record.employerOrSchool(),
+                record.studyMajor(),
                 record.locationProvince(),
                 record.locationCity()
         );
@@ -185,25 +170,6 @@ public class AlumniCircleService {
                     HttpStatus.FORBIDDEN,
                     "FORBIDDEN",
                     "校友圈只对学生开放"
-            );
-        }
-    }
-
-    /**
-     * 脱敏分组的键：学院、专业、毕业年份和去向类别（D-03）。
-     */
-    private record GroupKey(
-            Long collegeId,
-            Long majorId,
-            Integer graduationYear,
-            String destinationType
-    ) {
-        static GroupKey of(GraduateRecord record) {
-            return new GroupKey(
-                    record.collegeId(),
-                    record.majorId(),
-                    record.graduationYear(),
-                    record.destinationType()
             );
         }
     }

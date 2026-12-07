@@ -31,12 +31,6 @@ const filterMajors = computed(() => majors.value.filter(
 ))
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 
-// 就业和升学必须填写单位/院校，拿到空值就说明本组人数不足、已被脱敏。
-// 待业本身就没有单位，属于正常空值。
-function isMasked(item) {
-  return item.destinationType !== 'UNEMPLOYED' && !item.employerOrSchool
-}
-
 async function loadFilters() {
   try {
     const result = await getAlumniCircleFilters()
@@ -165,14 +159,8 @@ onMounted(async () => {
             <td>
               <span class="state-pill state-enabled">{{ destinationTypeLabel(item.destinationType) }}</span>
             </td>
-            <td>
-              <span v-if="isMasked(item)" class="masked-value">已脱敏</span>
-              <template v-else>{{ item.employerOrSchool || '—' }}</template>
-            </td>
-            <td>
-              <span v-if="isMasked(item)" class="masked-value">已脱敏</span>
-              <template v-else>{{ item.studyMajor || '—' }}</template>
-            </td>
+            <td>{{ item.employerOrSchool || '—' }}</td>
+            <td>{{ item.studyMajor || '—' }}</td>
             <td>{{ [item.locationProvince, item.locationCity].filter(Boolean).join(' ') || '—' }}</td>
           </tr>
         </tbody>
@@ -187,9 +175,8 @@ onMounted(async () => {
       </div>
 
       <p class="table-hint">
-        同一学院、同一专业、同一毕业年份、同一去向类别的校友不足 5 人时，
-        单位/院校与升学专业会显示为「已脱敏」；每页显示条数不影响这个人数判断。
-        本页不显示姓名、学号和联系方式。
+        本页只展示已到毕业日期、且已有当前有效去向的校友；不显示姓名、学号和联系方式。
+        就业单位或升学院校、升学专业不按人数隐藏，任何组合都正常展示。
       </p>
     </section>
   </main>
@@ -234,12 +221,6 @@ onMounted(async () => {
   color: #6f7a71;
   font-size: 12px;
   font-weight: 600;
-}
-
-.masked-value {
-  color: #9aa39c;
-  font-size: 12px;
-  font-style: italic;
 }
 
 .pagination {
