@@ -217,29 +217,3 @@ onMounted(loadColleges)
     </p>
   </main>
 </template>
-
-<style scoped>
-.heading-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.major-actions {
-  margin-bottom: 14px;
-}
-
-.major-list {
-  margin-top: 4px;
-}
-
-.catalog-tip {
-  margin-top: 18px;
-  font-size: 12px;
-}
-
-@media (max-width: 700px) {
-  .heading-actions {
-    flex-wrap: wrap;
-  }
-}
-</style>

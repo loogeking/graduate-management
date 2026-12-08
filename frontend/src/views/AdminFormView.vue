@@ -181,30 +181,3 @@ onMounted(load)
     </section>
   </main>
 </template>
-
-<style scoped>
-.admin-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 18px 20px;
-}
-
-.admin-form .field {
-  align-content: start;
-}
-
-.form-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 26px;
-  padding-top: 20px;
-  border-top: 1px solid #edf0ea;
-}
-
-@media (max-width: 700px) {
-  .admin-form {
-    grid-template-columns: 1fr;
-  }
-}
-</style>
